@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Counter-Strike 2: Dust 2 — Веб и Мобильная Версия</title>
+  <meta name="description" content="Тактический 3D-шутер Counter-Strike 2 на классической карте Dust 2 с командной игрой по Wi-Fi, настройкой уровня ботов и редактируемыми сенсорными кнопками." />
+  <meta name="theme-color" content="#161b22" />
+  <link rel="icon" href="data:," />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Screen-reader live announcer for draggable HUD controls -->
+  <div id="hud-live-announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <!-- 3D WebGL Dust 2 Viewport -->
+  <main id="app-viewport">
+    <canvas id="game-canvas" aria-label="Игровое поле Counter-Strike 2 Dust 2"></canvas>
+    <div id="touch-look-zone" aria-hidden="true"></div>
+
+    <!-- Sniper Dual-Zoom Reticle -->
+    <div id="scope-overlay" hidden></div>
+    <!-- Flashbang & Damage Overlays -->
+    <div id="flashbang-overlay"></div>
+    <div id="damage-vignette"></div>
+
+    <!-- Classic CS2 Dynamic Crosshair & Hitmarker -->
+    <div id="crosshair" aria-hidden="true">
+      <span class="ch-line ch-top"></span>
+      <span class="ch-line ch-bottom"></span>
+      <span class="ch-line ch-left"></span>
+      <span class="ch-line ch-right"></span>
+    </div>
+    <div id="hitmarker" aria-hidden="true"></div>
+
+    <!-- Tactical In-Game HUD -->
+    <section id="hud-info-layer" aria-label="Тактический интерфейс матча" hidden>
+      <!-- Top-Left Rotating Radar & Dust 2 Callout -->
+      <div id="radar-box">
+        <canvas id="radar-canvas" width="150" height="150"></canvas>
+        <div id="callout-badge">База КТ</div>
+      </div>
+
+      <!-- Top-Center CS2 Round Score & Timer -->
+      <div id="top-match-bar">
+        <span id="score-ct" class="team-score-pill ct" title="Счёт Спецназа">CT 0</span>
+        <span id="round-timer-box">1:55</span>
+        <span id="score-t" class="team-score-pill t" title="Счёт Террористов">0 T</span>
+        <button type="button" id="pause-menu-btn" aria-label="Меню и настройка кнопок">Меню ⚙</button>
+      </div>
+
+      <!-- Top-Right Killfeed -->
+      <div id="killfeed" aria-live="off"></div>
+
+      <!-- Round Announcement Banner -->
+      <div id="round-banner" hidden>
+        <div id="round-banner-title">Спецназ победил!</div>
+        <div id="round-banner-sub">Подготовка к следующему раунду</div>
+      </div>
+
+      <!-- Bomb Plant / Defuse Progress -->
+      <div id="action-progress-box" hidden>
+        <div id="action-progress-label">Установка C4...</div>
+        <div class="progress-track">
+          <div id="action-progress-fill"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Vitals: HP, Armor, Money, Active Weapon & Ammo -->
+      <div id="vitals-hud">
+        <div class="vital-stat">
+          <span class="vital-label">HP</span>
+          <span id="hud-hp" class="vital-val">100</span>
+        </div>
+        <div class="vital-stat">
+          <span class="vital-label">БРОНЯ</span>
+          <span id="hud-armor" class="vital-val">0</span>
+        </div>
+        <div class="vital-stat">
+          <span id="hud-money" class="vital-val">$800</span>
+        </div>
+        <div class="vital-stat">
+          <span id="hud-weapon-name" class="vital-label">USP-S</span>
+          <span id="hud-ammo" class="vital-val">12 / 24</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Customizable Draggable Touch Controls Layer -->
+    <div id="touch-controls-layer" hidden>
+      <div id="ctrl-joystick" class="touch-ctrl" role="button" aria-label="Джойстик движения. В режиме редактора используйте стрелки для перемещения.">
+        <div id="joystick-knob"></div>
+      </div>
+
+      <button type="button" id="ctrl-fireRight" class="touch-ctrl" aria-label="Кнопка огня справа">ОГОНЬ</button>
+      <button type="button" id="ctrl-fireLeft" class="touch-ctrl" aria-label="Вторая кнопка огня слева">ОГОНЬ 2</button>
+      <button type="button" id="ctrl-scope" class="touch-ctrl" aria-label="Прицел или зум">ЗУМ</button>
+      <button type="button" id="ctrl-jump" class="touch-ctrl" aria-label="Прыжок">ПРЫЖОК</button>
+      <button type="button" id="ctrl-crouch" class="touch-ctrl" aria-label="Присесть">ПРИСЕД</button>
+      <button type="button" id="ctrl-reload" class="touch-ctrl" aria-label="Перезарядка">ПЕРЕЗАР</button>
+      <button type="button" id="ctrl-useAction" class="touch-ctrl" aria-label="Установить или обезвредить C4">C4 / E</button>
+      <button type="button" id="ctrl-buyBtn" class="touch-ctrl" aria-label="Меню закупки оружия">$ КУПИТЬ</button>
+      <button type="button" id="ctrl-scoreBtn" class="touch-ctrl" aria-label="Таблица счёта и управление ботами">БОТЫ</button>
+
+      <div id="ctrl-weaponBar" class="touch-ctrl" role="group" aria-label="Панель быстрого выбора оружия">
+        <button type="button" class="wep-slot-btn active-slot" data-slot="primary" id="slot-btn-primary">1 · Авт.</button>
+        <button type="button" class="wep-slot-btn" data-slot="secondary" id="slot-btn-secondary">2 · Пист.</button>
+        <button type="button" class="wep-slot-btn" data-slot="melee" id="slot-btn-melee">3 · Нож</button>
+        <button type="button" class="wep-slot-btn" data-slot="grenade" id="slot-btn-grenade">4 · Гран.</button>
+        <button type="button" class="wep-slot-btn" data-slot="c4" id="slot-btn-c4" hidden>5 · C4</button>
+      </div>
+    </div>
+
+    <!-- Interactive HUD Button Layout Editor Inspector -->
+    <aside id="hud-editor-panel" aria-label="Редактор расположения, размера и прозрачности кнопок" hidden>
+      <div class="editor-header-row">
+        <div>
+          <strong id="hud-selected-name" style="color: var(--accent-amber);">Огонь (Справа)</strong>
+          <div id="hud-selected-coords" style="font-size: 0.73rem; color: var(--text-secondary);">X: 84% · Y: 72%</div>
+        </div>
+        <div class="nudge-pad" role="group" aria-label="Точный сдвиг выбранной кнопки">
+          <button type="button" class="nudge-btn" id="btn-hud-nudge-left" aria-label="Сдвинуть влево">←</button>
+          <button type="button" class="nudge-btn" id="btn-hud-nudge-up" aria-label="Сдвинуть вверх">↑</button>
+          <button type="button" class="nudge-btn" id="btn-hud-nudge-down" aria-label="Сдвинуть вниз">↓</button>
+          <button type="button" class="nudge-btn" id="btn-hud-nudge-right" aria-label="Сдвинуть вправо">→</button>
+        </div>
+      </div>
+
+      <p style="margin: 0 0 0.55rem; font-size: 0.75rem; color: var(--text-secondary);">
+        Перетаскивайте любую кнопку пальцем или мышью по экрану. Настройки сохраняются индивидуально для вашего устройства.
+      </p>
+
+      <div class="editor-grid">
+        <div class="slider-field">
+          <div class="slider-label-row">
+            <label for="hud-scale-slider">Размер кнопки</label>
+            <span id="hud-scale-val">112%</span>
+          </div>
+          <input type="range" id="hud-scale-slider" min="50" max="200" step="2" value="112" />
+        </div>
+
+        <div class="slider-field">
+          <div class="slider-label-row">
+            <label for="hud-opacity-slider">Прозрачность (Видимость)</label>
+            <span id="hud-opacity-val">86%</span>
+          </div>
+          <input type="range" id="hud-opacity-slider" min="10" max="100" step="2" value="86" />
+        </div>
+
+        <div class="slider-field">
+          <div class="slider-label-row">
+            <label for="hud-sens-slider">Чувствительность прицела</label>
+            <span id="hud-sens-val">100%</span>
+          </div>
+          <input type="range" id="hud-sens-slider" min="25" max="250" step="5" value="100" />
+        </div>
+
+        <div class="slider-field" style="justify-content: center; gap: 0.45rem;">
+          <label style="display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; cursor: pointer;">
+            <input type="checkbox" id="hud-visible-checkbox" checked />
+            Показывать выбранную кнопку
+          </label>
+          <select id="hud-preset-select" aria-label="Пресет раскладки кнопок">
+            <option value="standard">Пресет: Стандарт (2 пальца)</option>
+            <option value="claw4">Пресет: Киберспорт Клоу (3–4 пальца)</option>
+            <option value="large">Пресет: Крупные кнопки</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.55rem; margin-block-start: 0.7rem;">
+        <button type="button" class="btn btn-secondary" id="btn-hud-reset">Сбросить</button>
+        <button type="button" class="btn btn-primary" id="btn-hud-save-close">Сохранить раскладку</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- =========================================================================
+       START LOBBY: SOLO WITH BOTS + WI-FI HOTSPOT TEAM MULTIPLAYER
+       ========================================================================= -->
+  <section id="main-menu-screen" aria-label="Главное меню Counter-Strike 2 Dust 2">
+    <div class="lobby-shell">
+      <header class="brand-bar">
+        <div class="brand-title-group">
+          <h1>Counter-Strike 2 · Dust II</h1>
+          <p class="brand-sub">Классическая физика, командная игра по точке доступа Wi-Fi, умные боты и настраиваемое управление</p>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+          <button type="button" class="btn btn-secondary" id="btn-menu-edit-hud">Настроить кнопки управления</button>
+        </div>
+      </header>
+
+      <div class="lobby-columns">
+        <!-- Column 1: Player Profile, Team & Solo / Practice with Bots -->
+        <div class="tactical-card">
+          <h2>Боец, команда и настройка ботов</h2>
+
+          <div class="field-row">
+            <label for="player-name-input">Ваш позывной (Никнейм)</label>
+            <input type="text" id="player-name-input" maxlength="18" value="Стрелок" />
+          </div>
+
+          <div class="field-row">
+            <label>Выбор команды</label>
+            <div class="team-picker">
+              <button type="button" id="pick-team-ct" class="team-choice selected-ct">Спецназ (CT)</button>
+              <button type="button" id="pick-team-t" class="team-choice">Террористы (T)</button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label for="lobby-bot-diff">Уровень сложности ботов</label>
+            <select id="lobby-bot-diff">
+              <option value="0">0 · Пассивный (Тренировка стрельбы)</option>
+              <option value="1">1 · Лёгкий</option>
+              <option value="2" selected>2 · Средний (Классический)</option>
+              <option value="3">3 · Сложный</option>
+              <option value="4">4 · Эксперт (Киберспорт)</option>
+            </select>
+          </div>
+
+          <div class="inline-fields">
+            <div class="field-row">
+              <label for="lobby-ct-bots">Ботов за Спецназ (CT)</label>
+              <select id="lobby-ct-bots">
+                <option value="0">0 ботов</option>
+                <option value="1">1 бот</option>
+                <option value="2">2 бота</option>
+                <option value="3">3 бота</option>
+                <option value="4" selected>4 бота (5x5)</option>
+                <option value="5">5 ботов</option>
+              </select>
+            </div>
+
+            <div class="field-row">
+              <label for="lobby-t-bots">Ботов за Террористов (T)</label>
+              <select id="lobby-t-bots">
+                <option value="0">0 ботов</option>
+                <option value="1">1 бот</option>
+                <option value="2">2 бота</option>
+                <option value="3">3 бота</option>
+                <option value="4">4 бота</option>
+                <option value="5" selected>5 ботов (5x5)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label for="lobby-start-money">Стартовый бюджет раунда</label>
+            <select id="lobby-start-money">
+              <option value="800" selected>$800 — Классический соревновательный</option>
+              <option value="2400">$2 400 — Форс-бай</option>
+              <option value="8000">$8 000 — Полная закупка</option>
+              <option value="16000">$16 000 — Максимум (Тренировка / AWP)</option>
+            </select>
+          </div>
+
+          <button type="button" class="btn btn-primary" id="btn-start-solo" style="inline-size: 100%; margin-block-start: 0.35rem; padding-block: 0.72rem; font-size: 0.98rem;">
+            Играть сразу с ботами на Dust 2
+          </button>
+        </div>
+
+        <!-- Column 2: Wi-Fi Hotspot Multiplayer (Admin Host & Join Teammates) -->
+        <div class="tactical-card">
+          <h2>Командная игра по Wi-Fi (Точка доступа)</h2>
+          <p style="margin: 0 0 0.75rem; font-size: 0.82rem; color: var(--text-secondary);">
+            <strong>Как играть вместе:</strong> Админ включает точку доступа Wi-Fi на своём устройстве и нажимает <em>«Создать комнату»</em>. Остальные игроки подключаются к этой точке Wi-Fi — комната Админа появится ниже автоматически!
+          </p>
+
+          <!-- View A: Not in room yet -->
+          <div id="wifi-setup-pane">
+            <div style="display: flex; flex-wrap: wrap; gap: 0.55rem; margin-block-end: 0.8rem;">
+              <button type="button" class="btn btn-primary" id="btn-create-wifi-room" style="flex: 1 1 210px;">
+                Я Админ: Создать комнату Wi-Fi
+              </button>
+              <button type="button" class="btn btn-secondary" id="btn-refresh-wifi-rooms">
+                Обновить поиск
+              </button>
+            </div>
+
+            <div style="display: flex; gap: 0.45rem; margin-block-end: 0.65rem;">
+              <input type="text" id="join-code-input" placeholder="Код комнаты (напр. D2K9)" maxlength="6" style="text-transform: uppercase;" aria-label="Код комнаты Wi-Fi" />
+              <button type="button" class="btn btn-secondary" id="btn-join-by-code">Войти по коду</button>
+            </div>
+
+            <div id="wifi-error-msg" role="alert" style="color: #ff867c; font-size: 0.8rem; margin-block-end: 0.4rem;" hidden></div>
+
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary);">
+              Активные комнаты в сети Wi-Fi:
+            </div>
+            <div class="wifi-rooms-box" id="wifi-rooms-list" tabindex="0" role="region" aria-label="Список найденных комнат Wi-Fi">
+              <div style="font-size: 0.8rem; color: var(--text-muted);">Поиск открытых точек доступа...</div>
+            </div>
+          </div>
+
+          <!-- View B: Active Wi-Fi Room Lobby -->
+          <div id="wifi-active-room-pane" hidden>
+            <div class="room-code-banner">
+              <div>
+                <div style="font-size: 0.74rem; color: var(--text-secondary);">Код комнаты Wi-Fi для друзей:</div>
+                <div class="room-code-digits" id="active-room-code">----</div>
+              </div>
+              <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                <button type="button" class="btn btn-secondary" id="btn-copy-room-link">Скопировать ссылку</button>
+                <button type="button" class="btn btn-danger" id="btn-leave-wifi-room">Выйти</button>
+              </div>
+            </div>
+
+            <div id="lan-ip-hint" style="font-size: 0.76rem; color: #9ad1ff; margin-block-end: 0.6rem;"></div>
+
+            <div style="display: flex; gap: 0.45rem; margin-block-end: 0.65rem;">
+              <button type="button" class="btn btn-ct" id="btn-room-join-ct" style="flex: 1;">Играть за Спецназ (CT)</button>
+              <button type="button" class="btn btn-t" id="btn-room-join-t" style="flex: 1;">Играть за Террористов (T)</button>
+            </div>
+
+            <div class="wifi-rooms-box" id="room-players-list" style="max-block-size: 155px; margin-block-end: 0.75rem;"></div>
+
+            <button type="button" class="btn btn-primary" id="btn-enter-wifi-match" style="inline-size: 100%; padding-block: 0.7rem; font-size: 0.98rem;">
+              Вступить в бой на Dust 2
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       MODAL DIALOG 1: CS2 BUY MENU ($ ЗАКУПКА)
+       ========================================================================= -->
+  <dialog id="buy-dialog" closedby="any" aria-labelledby="buy-dialog-title">
+    <div class="dialog-top">
+      <h1 id="buy-dialog-title">Арсенал закупки CS2</h1>
+      <div style="display: flex; align-items: center; gap: 0.75rem;">
+        <strong id="buy-dialog-money" style="color: #67e480; font-size: 1.05rem;">$800</strong>
+        <form method="dialog">
+          <button type="submit" class="btn btn-secondary" autofocus>Закрыть (Esc)</button>
+        </form>
+      </div>
+    </div>
+    <div id="buy-feedback-msg" style="font-size: 0.8rem; color: var(--accent-amber); min-block-size: 1.1rem;"></div>
+    <div class="buy-grid" id="buy-items-container"></div>
+  </dialog>
+
+  <!-- =========================================================================
+       MODAL DIALOG 2: SCOREBOARD, LIVE BOT DIFFICULTY & WI-FI TEAM MANAGER
+       ========================================================================= -->
+  <dialog id="scoreboard-dialog" closedby="any" aria-labelledby="scoreboard-dialog-title">
+    <div class="dialog-top">
+      <h1 id="scoreboard-dialog-title">Счёт матча · Команды и Боты</h1>
+      <form method="dialog">
+        <button type="submit" class="btn btn-secondary" autofocus>Вернуться в бой</button>
+      </form>
+    </div>
+
+    <div class="bot-toolbar" id="live-bot-controls">
+      <label for="ingame-bot-diff" style="font-size: 0.8rem; font-weight: 700;">Уровень ботов:</label>
+      <select id="ingame-bot-diff" style="inline-size: auto;">
+        <option value="0">Пассивный</option>
+        <option value="1">Лёгкий</option>
+        <option value="2">Средний</option>
+        <option value="3">Сложный</option>
+        <option value="4">Эксперт</option>
+      </select>
+      <button type="button" class="btn btn-ct" id="btn-add-ct-bot">+ Бот CT</button>
+      <button type="button" class="btn btn-secondary" id="btn-rem-ct-bot">− Бот CT</button>
+      <button type="button" class="btn btn-t" id="btn-add-t-bot">+ Бот T</button>
+      <button type="button" class="btn btn-secondary" id="btn-rem-t-bot">− Бот T</button>
+    </div>
+
+    <div class="score-table-wrap" tabindex="0" role="region" aria-label="Таблица игроков и ботов">
+      <table class="score-table">
+        <thead>
+          <tr>
+            <th>Боец</th>
+            <th>Команда</th>
+            <th>HP / Броня</th>
+            <th>Оружие</th>
+            <th>$</th>
+            <th>У / С</th>
+          </tr>
+        </thead>
+        <tbody id="scoreboard-tbody"></tbody>
+      </table>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem;">
+      <div style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+        <button type="button" class="btn btn-ct" id="btn-switch-to-ct">Перейти за CT</button>
+        <button type="button" class="btn btn-t" id="btn-switch-to-t">Перейти за T</button>
+        <button type="button" class="btn btn-secondary" id="btn-ingame-edit-hud">Настроить кнопки</button>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+        <button type="button" class="btn btn-secondary" id="btn-restart-round">Новый раунд</button>
+        <button type="button" class="btn btn-danger" id="btn-exit-to-lobby">В главное меню</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/js/game.js"></script>
+</body>
+</html>

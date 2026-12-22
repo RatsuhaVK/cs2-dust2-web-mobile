@@ -1,0 +1,10 @@
+{
+  "name": "Counter-Strike 2: Dust 2 Web Mobile",
+  "short_name": "CS2 Dust2",
+  "description": "Веб-версия Counter-Strike 2 на карте Dust 2 с игрой по Wi-Fi, ботами и настройкой сенсорных кнопок",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#161b22",
+  "theme_color": "#e59a24"
+}
