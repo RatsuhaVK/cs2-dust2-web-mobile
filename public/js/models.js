@@ -157,6 +157,56 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
 }
 
 // Build Third-Person CS2 Soldier Mesh (CT Special Forces vs T Dust2 Elite Crew)
+// Articulated rig: pelvis -> (thigh -> shin -> foot) x2, pelvis -> spine -> (neck/head, shoulders/arms/weapon).
+// Legs are driven by two-bone IK with planted feet, so the body never "swings at the waist".
+const RIG = {
+  THIGH: 0.42,
+  SHIN: 0.42,
+  ANKLE_H: 0.06,
+  HIP_W: 0.12,
+  STAND_HIP: 0.875,   // slight knee bend when standing
+  CROUCH_HIP: 0.44,
+  SPINE_OFF: 0.06,
+  SHOULDER_H: 0.44,
+  NECK_H: 0.52
+};
+const LEG_REACH = RIG.THIGH + RIG.SHIN - 0.004;
+const bootMat = new THREE.MeshStandardMaterial({ color: 0x1c1a17, roughness: 0.85 });
+const _up = new THREE.Vector3(0, 0, 1);
+
+// Box spanning two points (used for arm segments)
+function limb(a, b, thick, mat) {
+  const from = new THREE.Vector3(...a);
+  const to = new THREE.Vector3(...b);
+  const dir = to.clone().sub(from);
+  const len = dir.length();
+  const m = new THREE.Mesh(new THREE.BoxGeometry(thick, thick, len), mat);
+  m.position.copy(from).addScaledVector(dir, 0.5);
+  m.quaternion.setFromUnitVectors(_up, dir.normalize());
+  return m;
+}
+
+function buildLeg(side, legMat) {
+  const hip = new THREE.Group();
+  hip.rotation.order = 'ZXY'; // abduction applied after flexion
+  hip.position.set(side * RIG.HIP_W, 0, 0);
+  hip.add(box(0.18, RIG.THIGH, 0.2, legMat, 0, -RIG.THIGH / 2, 0));
+
+  const knee = new THREE.Group();
+  knee.position.set(0, -RIG.THIGH, 0);
+  knee.add(box(0.16, RIG.SHIN, 0.18, legMat, 0, -RIG.SHIN / 2, 0));
+  knee.add(box(0.17, 0.12, 0.08, bootMat, 0, -0.02, -0.09)); // knee pad
+  hip.add(knee);
+
+  const ankle = new THREE.Group();
+  ankle.position.set(0, -RIG.SHIN, 0);
+  ankle.add(box(0.17, 0.14, 0.2, bootMat, 0, 0.0, 0.0));         // boot shaft
+  ankle.add(box(0.16, 0.08, 0.3, bootMat, 0, -0.02, -0.07));      // boot sole/toe
+  knee.add(ankle);
+
+  return { hip, knee, ankle };
+}
+
 export function createSoldierMesh(team = 'CT') {
   const root = new THREE.Group();
   const isCT = team === 'CT';
@@ -164,77 +214,115 @@ export function createSoldierMesh(team = 'CT') {
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  // Legs (pivoted at hip y = 0.82)
   const legMat = isCT ? sharedMats.ctSuit : sharedMats.tPants;
-  const leftLegPivot = new THREE.Group();
-  leftLegPivot.position.set(-0.14, 0.82, 0);
-  leftLegPivot.add(box(0.20, 0.82, 0.22, legMat, 0, -0.41, 0));
-
-  const rightLegPivot = new THREE.Group();
-  rightLegPivot.position.set(0.14, 0.82, 0);
-  rightLegPivot.add(box(0.20, 0.82, 0.22, legMat, 0, -0.41, 0));
-  bodyGroup.add(leftLegPivot, rightLegPivot);
-
-  // Torso + Tactical Kevlar Vest
   const torsoMat = isCT ? sharedMats.ctSuit : sharedMats.tShirt;
   const vestMat = isCT ? sharedMats.ctVest : sharedMats.tVest;
-  const torso = box(0.50, 0.62, 0.28, torsoMat, 0, 1.13, 0);
-  const vest = box(0.53, 0.46, 0.32, vestMat, 0, 1.15, 0);
-  bodyGroup.add(torso, vest);
 
-  // Head + Helmet / Keffiyeh
+  // Pelvis (moves up/down, never twists)
+  const pelvis = new THREE.Group();
+  pelvis.position.set(0, RIG.STAND_HIP, 0);
+  pelvis.add(box(0.44, 0.2, 0.25, legMat, 0, 0.02, 0));
+  pelvis.add(box(0.46, 0.06, 0.27, sharedMats.darkSteel, 0, 0.1, 0)); // belt
+  bodyGroup.add(pelvis);
+
+  const leftLeg = buildLeg(-1, legMat);
+  const rightLeg = buildLeg(1, legMat);
+  pelvis.add(leftLeg.hip, rightLeg.hip);
+
+  // Spine / chest
+  const spine = new THREE.Group();
+  spine.position.set(0, RIG.SPINE_OFF, 0);
+  spine.add(box(0.48, 0.52, 0.27, torsoMat, 0, 0.26, 0));
+  spine.add(box(0.52, 0.4, 0.31, vestMat, 0, 0.29, 0));
+  pelvis.add(spine);
+
+  // Head
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 1.56, 0);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.28, 0.27), sharedMats.skin);
-  headPivot.add(head);
-
+  headPivot.position.set(0, RIG.NECK_H, 0);
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.14, 0);
+  headGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.28, 0.27), sharedMats.skin));
   if (isCT) {
-    const helmet = box(0.31, 0.18, 0.31, sharedMats.ctVest, 0, 0.08, 0);
-    const visor = box(0.28, 0.09, 0.05, sharedMats.ctVisor, 0, 0.03, -0.145);
-    headPivot.add(helmet, visor);
+    headGroup.add(box(0.31, 0.18, 0.31, sharedMats.ctVest, 0, 0.08, 0));
+    headGroup.add(box(0.28, 0.09, 0.05, sharedMats.ctVisor, 0, 0.03, -0.145));
   } else {
-    const wrap = box(0.30, 0.15, 0.30, sharedMats.tHeadwrap, 0, 0.09, 0);
-    const shades = box(0.25, 0.06, 0.04, sharedMats.darkSteel, 0, 0.03, -0.14);
-    headPivot.add(wrap, shades);
+    headGroup.add(box(0.3, 0.15, 0.3, sharedMats.tHeadwrap, 0, 0.09, 0));
+    headGroup.add(box(0.25, 0.06, 0.04, sharedMats.darkSteel, 0, 0.03, -0.14));
   }
-  bodyGroup.add(headPivot);
+  headPivot.add(box(0.12, 0.08, 0.12, sharedMats.skin, 0, 0.0, 0)); // neck
+  headPivot.add(headGroup);
+  spine.add(headPivot);
 
-  // Arms + Third-person held weapon mount
+  // Shoulders: arms + weapon move together as one aiming unit
   const armPivot = new THREE.Group();
-  armPivot.position.set(0.22, 1.34, -0.05);
-  const rightArm = box(0.14, 0.14, 0.46, torsoMat, 0, -0.04, -0.18);
-  const leftArm = box(0.14, 0.14, 0.46, torsoMat, -0.34, -0.04, -0.18);
-  leftArm.rotation.y = -0.28;
-  armPivot.add(rightArm, leftArm);
-
+  armPivot.position.set(0, RIG.SHOULDER_H, -0.02);
+  spine.add(armPivot);
+  const armGroup = new THREE.Group();
+  armPivot.add(armGroup);
   const weaponMount = new THREE.Group();
-  weaponMount.position.set(-0.08, -0.02, -0.24);
   weaponMount.scale.setScalar(0.95);
   armPivot.add(weaponMount);
-  bodyGroup.add(armPivot);
 
   // C4 Backpack visual on Terrorist carrier
-  const c4Pack = box(0.20, 0.26, 0.11, sharedMats.c4Body, 0, 1.16, 0.19);
-  const c4PackLed = box(0.03, 0.03, 0.02, sharedMats.c4Led, 0.05, 1.24, 0.25);
+  const c4Pack = box(0.2, 0.26, 0.11, sharedMats.c4Body, 0, 0.28, 0.2);
+  const c4PackLed = box(0.03, 0.03, 0.02, sharedMats.c4Led, 0.05, 0.36, 0.26);
   c4Pack.visible = false;
   c4PackLed.visible = false;
-  bodyGroup.add(c4Pack, c4PackLed);
+  spine.add(c4Pack, c4PackLed);
 
   root.userData = {
     bodyGroup,
-    leftLegPivot,
-    rightLegPivot,
+    pelvis,
+    spine,
+    leftLeg,
+    rightLeg,
     headPivot,
     armPivot,
+    armGroup,
     weaponMount,
     c4Pack,
     c4PackLed,
+    torsoMat,
+    gloveMat: isCT ? sharedMats.gloveCt : sharedMats.gloveT,
     currentWeaponId: null,
-    team
+    team,
+    anim: null
   };
 
   setSoldierWeapon(root, isCT ? 'usps' : 'glock');
   return root;
+}
+
+function weaponHoldStyle(weaponId) {
+  if (['ak47', 'm4a1s', 'awp', 'ssg08', 'mp9'].includes(weaponId)) return 'rifle';
+  if (['usps', 'glock', 'deagle'].includes(weaponId)) return 'pistol';
+  return 'onehand';
+}
+
+function rebuildArms(ud, style) {
+  const g = ud.armGroup;
+  while (g.children.length > 0) g.remove(g.children[0]);
+  const sleeve = ud.torsoMat;
+  const glove = ud.gloveMat;
+  const addArm = (shoulder, elbow, hand) => {
+    g.add(limb(shoulder, elbow, 0.12, sleeve));
+    g.add(limb(elbow, hand, 0.1, sleeve));
+    g.add(box(0.09, 0.09, 0.09, glove, hand[0], hand[1], hand[2]));
+  };
+
+  if (style === 'rifle') {
+    ud.weaponMount.position.set(0.12, -0.05, -0.3);
+    addArm([0.24, 0, 0], [0.26, -0.22, -0.1], [0.12, -0.12, -0.27]);
+    addArm([-0.24, 0, 0], [-0.12, -0.24, -0.28], [0.1, -0.07, -0.55]);
+  } else if (style === 'pistol') {
+    ud.weaponMount.position.set(0.04, -0.04, -0.46);
+    addArm([0.24, 0, 0], [0.18, -0.12, -0.24], [0.05, -0.1, -0.44]);
+    addArm([-0.24, 0, 0], [-0.14, -0.13, -0.24], [0.02, -0.11, -0.43]);
+  } else {
+    ud.weaponMount.position.set(0.2, -0.14, -0.34);
+    addArm([0.24, 0, 0], [0.27, -0.24, -0.1], [0.2, -0.17, -0.32]);
+    addArm([-0.24, 0, 0], [-0.28, -0.27, -0.06], [-0.22, -0.4, -0.1]);
+  }
 }
 
 export function setSoldierWeapon(soldierMesh, weaponId) {
@@ -244,35 +332,198 @@ export function setSoldierWeapon(soldierMesh, weaponId) {
   while (ud.weaponMount.children.length > 0) {
     ud.weaponMount.remove(ud.weaponMount.children[0]);
   }
+  rebuildArms(ud, weaponHoldStyle(weaponId));
   const wm = buildWeaponMesh(weaponId, ud.team, false);
   ud.weaponMount.add(wm);
   ud.thirdPersonFlash = wm.userData.muzzleFlash;
 }
 
+// Analytic two-bone IK in the leg's local frame. rel = foot(ankle) target relative to the hip joint.
+function solveLegIK(leg, relX, relY, relZ, footPitch = 0) {
+  const down = Math.max(0.01, -relY);
+  const lateralAng = Math.atan2(relX, down);
+  const downEff = Math.hypot(down, relX);
+  const fwd = -relZ; // model faces -Z
+  const dist = Math.min(LEG_REACH, Math.max(0.05, Math.hypot(downEff, fwd)));
+  const a = RIG.THIGH;
+  const b = RIG.SHIN;
+  const toTarget = Math.atan2(fwd, downEff);
+  const hipOff = Math.acos(Math.min(1, Math.max(-1, (a * a + dist * dist - b * b) / (2 * a * dist))));
+  const kneeInner = Math.acos(Math.min(1, Math.max(-1, (a * a + b * b - dist * dist) / (2 * a * b))));
+  const thighRot = toTarget + hipOff;       // knee points forward
+  const kneeRot = -(Math.PI - kneeInner);   // shin folds backward
+  leg.hip.rotation.set(thighRot, 0, lateralAng);
+  leg.knee.rotation.x = kneeRot;
+  leg.ankle.rotation.x = -(thighRot + kneeRot) + footPitch; // keep sole level with ground
+}
+
+const damp = (k, dt) => 1 - Math.exp(-k * dt);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function wrapAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
 export function updateSoldierPose(soldierMesh, ch, timeSec) {
   const ud = soldierMesh.userData;
-  soldierMesh.position.set(ch.x, ch.y, ch.z);
-  soldierMesh.rotation.y = ch.yaw || 0;
+  let st = ud.anim;
+  if (!st) {
+    st = ud.anim = {
+      t: timeSec, px: ch.x, py: ch.y, pz: ch.z,
+      vx: 0, vy: 0, vz: 0, speed: 0, amp: 0, phase: 0,
+      crouch: ch.isCrouching ? 1 : 0, air: 0, land: 0, death: 0,
+      yaw: ch.yaw || 0, wasAir: false, airVy: 0
+    };
+  }
+  const dt = clamp(timeSec - st.t, 0, 0.1);
+  st.t = timeSec;
 
-  if (!ch.alive || ch.hp <= 0) {
-    ud.bodyGroup.rotation.x = -Math.PI / 2;
-    ud.bodyGroup.position.y = 0.22;
-    return;
+  // --- Velocity estimate from actual motion (works for host bots and interpolated remote entities)
+  const dx = ch.x - st.px;
+  const dy = ch.y - st.py;
+  const dz = ch.z - st.pz;
+  st.px = ch.x; st.py = ch.y; st.pz = ch.z;
+  if (Math.hypot(dx, dy, dz) > 3) {
+    st.vx = st.vy = st.vz = 0; st.phase = 0; st.amp = 0; st.land = 0; // teleport / respawn
+  } else if (dt > 0) {
+    const k = damp(14, dt);
+    st.vx += (dx / dt - st.vx) * k;
+    st.vy += (dy / dt - st.vy) * k;
+    st.vz += (dz / dt - st.vz) * k;
   }
 
+  soldierMesh.position.set(ch.x, ch.y, ch.z);
+  st.yaw += wrapAngle((ch.yaw || 0) - st.yaw) * damp(20, dt);
+  st.yaw = wrapAngle(st.yaw);
+  soldierMesh.rotation.y = st.yaw;
+
+  // --- Death: fall over smoothly instead of snapping
+  if (!ch.alive || ch.hp <= 0) {
+    st.death = Math.min(1, st.death + dt * 2.4);
+    const e = 1 - Math.pow(1 - st.death, 3);
+    ud.bodyGroup.rotation.x = -Math.PI / 2 * e;
+    ud.bodyGroup.position.y = 0.12 * e;
+    ud.pelvis.position.y = RIG.STAND_HIP;
+    ud.spine.rotation.set(0, 0, 0);
+    solveLegIK(ud.leftLeg, 0, -(RIG.STAND_HIP - RIG.ANKLE_H), 0.02);
+    solveLegIK(ud.rightLeg, 0, -(RIG.STAND_HIP - RIG.ANKLE_H), -0.04);
+    ud.c4Pack.visible = false;
+    ud.c4PackLed.visible = false;
+    return;
+  }
+  st.death = 0;
   ud.bodyGroup.rotation.x = 0;
-  const crouchScale = ch.isCrouching ? 0.72 : 1.0;
-  ud.bodyGroup.scale.y += (crouchScale - ud.bodyGroup.scale.y) * 0.25;
   ud.bodyGroup.position.y = 0;
 
-  const speed = Math.hypot(ch.vx || 0, ch.vz || 0);
-  const swing = speed > 0.35 ? Math.sin(timeSec * 10.5) * Math.min(0.65, speed * 0.11) : 0;
-  ud.leftLegPivot.rotation.x = swing;
-  ud.rightLegPivot.rotation.x = -swing;
+  // --- Local-space horizontal motion (forward = -Z)
+  const sinY = Math.sin(st.yaw);
+  const cosY = Math.cos(st.yaw);
+  const localX = st.vx * cosY - st.vz * sinY;     // right
+  const localZ = st.vx * sinY + st.vz * cosY;     // backward (+Z)
+  const rawSpeed = Math.hypot(localX, localZ);
+  st.speed += (rawSpeed - st.speed) * damp(10, dt);
+  const speed = st.speed;
 
-  const pitch = Math.max(-0.85, Math.min(0.85, ch.pitch || 0));
-  ud.headPivot.rotation.x = pitch * 0.6;
-  ud.armPivot.rotation.x = pitch * 0.85;
+  // --- Crouch / airborne blends
+  st.crouch += ((ch.isCrouching ? 1 : 0) - st.crouch) * damp(12, dt);
+  const crouch = st.crouch;
+
+  const vy = (ch.targetY === undefined && typeof ch.vy === 'number') ? ch.vy : st.vy;
+  let airborne;
+  if (ch.targetY === undefined && typeof ch.onGround === 'boolean') airborne = !ch.onGround;
+  else airborne = vy > 1.4 || vy < -2.6;
+  if (airborne) st.airVy = vy;
+  if (st.wasAir && !airborne && st.airVy < -2) {
+    st.land = Math.min(0.22, -st.airVy * 0.028); // landing compression
+  }
+  st.wasAir = airborne;
+  st.air += ((airborne ? 1 : 0) - st.air) * damp(airborne ? 14 : 18, dt);
+  st.land += (0 - st.land) * damp(7, dt);
+  const air = st.air;
+
+  // --- Gait: stride length tied to speed, phase advanced by distance -> no foot sliding
+  const moving = speed > 0.3 && air < 0.5;
+  const targetAmp = moving ? clamp(0.06 + speed * 0.05, 0.08, 0.36) * (1 - crouch * 0.35) : 0;
+  st.amp += (targetAmp - st.amp) * damp(8, dt);
+  const dirX = rawSpeed > 0.05 ? localX / rawSpeed : 0;
+  const dirZ = rawSpeed > 0.05 ? localZ / rawSpeed : -1;
+  const amp = st.amp * (1 - 0.5 * Math.abs(dirX)); // sidesteps use a shorter stride
+  const cycleLen = Math.max(0.24, amp * 4);
+  const TAU = Math.PI * 2;
+  if (air < 0.5) st.phase = (st.phase + (speed * dt / cycleLen) * TAU) % TAU;
+  const liftH = clamp(0.05 + speed * 0.018, 0.05, 0.16) * (1 - crouch * 0.5);
+  const ampFade = Math.min(1, amp / 0.06);
+
+  const baseHip = RIG.STAND_HIP + (RIG.CROUCH_HIP - RIG.STAND_HIP) * crouch;
+  const feet = [
+    { leg: ud.leftLeg, side: -1, ph: st.phase, stance: -0.12 },
+    { leg: ud.rightLeg, side: 1, ph: st.phase + Math.PI, stance: 0.14 }
+  ];
+
+  let hipY = baseHip;
+  for (const f of feet) {
+    // u in [0,0.5): stance - foot planted, slides back linearly at exactly body speed.
+    // u in [0.5,1): swing - foot lifts and arcs forward to the next footfall.
+    const u = (f.ph % TAU) / TAU;
+    let s;
+    if (u < 0.5) {
+      s = amp * (1 - 4 * u);
+      f.lift = 0;
+      f.toe = 0;
+    } else {
+      const w = (u - 0.5) * 2;
+      s = -amp * Math.cos(Math.PI * w);
+      f.lift = Math.sin(Math.PI * w) * liftH * ampFade;
+      f.toe = Math.sin(Math.PI * w) * 0.3 * ampFade;
+    }
+    // s = how far the foot sits ahead of the hip along the movement direction
+    f.ox = dirX * s;
+    f.oz = dirZ * s + f.stance * crouch;    // staggered feet in crouch
+    // Lower the hips just enough so the stance foot can reach the ground (natural gait bob)
+    const horiz2 = f.ox * f.ox + f.oz * f.oz;
+    const maxDown = Math.sqrt(Math.max(0.01, LEG_REACH * LEG_REACH * 0.985 - horiz2));
+    hipY = Math.min(hipY, RIG.ANKLE_H + f.lift + maxDown);
+  }
+  hipY -= st.land;
+  if (!moving) hipY += Math.sin(timeSec * 1.7) * 0.004 * (1 - air); // idle breathing
+
+  // Airborne pose: knees tucked while rising, legs reaching for the ground while falling
+  const rising = clamp((vy + 1) / 5, 0, 1);
+  const airDrop = 0.78 - 0.2 * rising;
+  ud.pelvis.position.y = hipY * (1 - air) + RIG.STAND_HIP * air;
+
+  for (const f of feet) {
+    const gx = f.side * 0.02 + f.ox;
+    const gy = -(hipY - RIG.ANKLE_H - f.lift);
+    const gz = f.oz;
+    const ax = f.side * 0.03;
+    const ay = -airDrop + (f.side < 0 ? 0.06 : 0) * rising;
+    const az = f.side < 0 ? -0.14 : 0.1;
+    solveLegIK(
+      f.leg,
+      gx + (ax - gx) * air,
+      gy + (ay - gy) * air,
+      gz + (az - gz) * air,
+      f.toe * (1 - air) + 0.2 * air
+    );
+  }
+
+  // --- Upper body: stable, no waist twisting. Lean only for crouch/run/air, arms keep aiming at pitch.
+  const runLean = clamp(speed / 6, 0, 1) * 0.1 * (-dirZ);  // lean into forward motion, back when backpedaling
+  const lean = 0.06 + crouch * 0.3 + runLean + air * 0.1 + st.land * 0.8;
+  const sideLean = -clamp(dirX * speed / 6, -1, 1) * 0.04;
+  ud.spine.rotation.x += (-lean - ud.spine.rotation.x) * damp(10, dt);
+  ud.spine.rotation.z += (sideLean - ud.spine.rotation.z) * damp(6, dt);
+  const spineX = ud.spine.rotation.x;
+
+  const pitch = clamp(ch.pitch || 0, -0.85, 0.85);
+  const stepBob = moving ? Math.sin(st.phase * 2) * 0.012 * Math.min(1, amp / 0.2) : 0;
+  ud.armPivot.rotation.x = pitch - spineX + stepBob;
+  ud.armPivot.rotation.z = -ud.spine.rotation.z;
+  ud.headPivot.rotation.x = pitch * 0.7 - spineX * 0.85;
+  ud.headPivot.rotation.z = -ud.spine.rotation.z;
 
   setSoldierWeapon(soldierMesh, ch.activeWeapon || 'knife');
   const hasC4 = Boolean(ch.hasC4);
