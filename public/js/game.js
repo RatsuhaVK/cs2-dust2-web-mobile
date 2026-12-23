@@ -14,7 +14,7 @@ import {
   sampleSupportingFloor
 } from './physics-weapons.js';
 import { buildDust2Map, getDust2Callout } from './map-dust2.js';
-import { buildWeaponMesh, createSoldierMesh, updateSoldierPose } from './models.js';
+import { buildWeaponMesh, createSoldierMesh, preloadCharacterModels, updateSoldierPose } from './models.js';
 import { createBotEntity, botPerformBuy, computeBotInput } from './bots.js';
 import { TouchControlsAndEditor } from './hud-editor.js';
 
@@ -48,23 +48,23 @@ class CS2Dust2Game {
   constructor() {
     this.sound = new SoundEngine();
 
-    // Renderer & Scene
+    // Renderer & Scene (Classic Counter-Strike 1.2 GoldSrc Crisp Pipeline)
     this.canvas = document.getElementById('game-canvas');
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.shadowMap.type = THREE.BasicShadowMap;
+    this.renderer.toneMapping = THREE.NoToneMapping;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 220);
+    this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 280);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    // Build Dust 2 Map & Colliders
+    // Build Canonical CS 1.2 Dust 2 Map & Preload Rigged CT/T Character GLBs
     this.world = buildDust2Map(this.scene);
+    preloadCharacterModels();
 
     // First-Person Viewmodel Rig attached to Camera
     this.viewmodelRig = new THREE.Group();
@@ -80,9 +80,10 @@ class CS2Dust2Game {
     this.worldC4Mesh.visible = false;
     this.scene.add(this.worldC4Mesh);
 
-    // Visual Effects Pools (Tracers, Impacts, Grenades, Volumetric Smokes)
+    // Visual Effects Pools (Tracers, Impacts, GoldSrc Bullet Decals, Grenades, Smokes)
     this.fxTracers = [];
     this.fxImpacts = [];
+    this.bulletDecals = [];
     this.activeProjectiles = [];
     this.activeSmokes = [];
     this.characterMeshes = new Map();
@@ -1227,6 +1228,15 @@ class CS2Dust2Game {
 
     if (weaponId !== 'knife') {
       this.spawnBulletTracer(origin, endPoint);
+      if (!isLocalShooter) {
+        const sMesh = this.characterMeshes.get(shooter.id);
+        const tpFlash = sMesh?.userData?.thirdPersonFlash;
+        if (tpFlash) {
+          tpFlash.visible = true;
+          tpFlash.rotation.z = Math.random() * Math.PI;
+          setTimeout(() => { tpFlash.visible = false; }, 45);
+        }
+      }
     }
 
     if (charHit) {
@@ -1254,7 +1264,9 @@ class CS2Dust2Game {
         return;
       }
     } else if (worldHit) {
-      this.spawnImpactSpark(worldHit.point, 0xe8cfa2);
+      const sparkCol = worldHit.tag === 'glass_wall' || worldHit.tag === 'glass_rail' ? 0x66f3ff : 0xffd24d;
+      this.spawnImpactSpark(worldHit.point, sparkCol, 6);
+      this.spawnBulletDecal(worldHit.point, worldHit.normal, worldHit.tag);
     }
 
     if (this.isOnline) {
@@ -1479,7 +1491,7 @@ class CS2Dust2Game {
       const group = new THREE.Group();
       group.position.set(g.x, g.y, g.z);
       const puffs = [];
-      const puffGeo = new THREE.DodecahedronGeometry(1.85, 1);
+      const puffGeo = new THREE.OctahedronGeometry(1.9, 0);
       const offsets = [
         [0, 1.3, 0, 1.35],
         [-1.8, 1.1, 0.9, 1.1],
@@ -1489,18 +1501,18 @@ class CS2Dust2Game {
         [0, 2.5, 0, 1.15]
       ];
       for (const [ox, oy, oz, sc] of offsets) {
-        const mat = new THREE.MeshStandardMaterial({
-          color: 0xd4d7db,
-          roughness: 0.98,
+        const mat = new THREE.MeshLambertMaterial({
+          color: 0xbac2ca,
+          flatShading: true,
           transparent: true,
-          opacity: 0.86,
+          opacity: 0.82,
           depthWrite: false
         });
         const m = new THREE.Mesh(puffGeo, mat);
         m.position.set(ox, oy, oz);
         m.scale.setScalar(sc);
         group.add(m);
-        puffs.push({ mesh: m, spin: (Math.random() - 0.5) * 0.4 });
+        puffs.push({ mesh: m, spin: (Math.random() - 0.5) * 0.45 });
       }
       this.scene.add(group);
       this.activeSmokes.push({
@@ -2080,10 +2092,35 @@ class CS2Dust2Game {
     this.fxTracers.push({ line, bornAt: performance.now() });
   }
 
-  spawnImpactSpark(pt, colorHex = 0xe8cfa2, count = 5) {
+  spawnBulletDecal(pt, normal, hitTag = 'wall') {
+    const isGlass = hitTag === 'glass_wall' || hitTag === 'glass_rail';
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(isGlass ? 0.16 : 0.13, isGlass ? 0.16 : 0.13),
+      new THREE.MeshBasicMaterial({
+        color: isGlass ? 0x99f6ff : 0x101318,
+        transparent: true,
+        opacity: isGlass ? 0.78 : 0.88,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    const n = normal || { x: 0, y: 1, z: 0 };
+    m.position.set(pt.x + n.x * 0.018, pt.y + n.y * 0.018, pt.z + n.z * 0.018);
+    m.lookAt(pt.x + n.x, pt.y + n.y, pt.z + n.z);
+    this.scene.add(m);
+    this.bulletDecals.push(m);
+    while (this.bulletDecals.length > 52) {
+      const old = this.bulletDecals.shift();
+      this.scene.remove(old);
+      old.geometry.dispose();
+      old.material.dispose();
+    }
+  }
+
+  spawnImpactSpark(pt, colorHex = 0xffd24d, count = 5) {
     for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.055, 0.055, 0.055),
+        new THREE.BoxGeometry(0.06, 0.06, 0.06),
         new THREE.MeshBasicMaterial({ color: colorHex })
       );
       m.position.set(pt.x, pt.y, pt.z);
@@ -2168,7 +2205,7 @@ class CS2Dust2Game {
     const h = this.radarCanvas.height;
     const cx = w / 2;
     const cy = h / 2;
-    const scale = 1.65; // pixels per world meter
+    const scale = 1.55; // pixels per world meter
 
     ctx.clearRect(0, 0, w, h);
     ctx.save();
@@ -2176,18 +2213,31 @@ class CS2Dust2Game {
     ctx.arc(cx, cy, cx - 2, 0, Math.PI * 2);
     ctx.clip();
 
-    ctx.fillStyle = 'rgba(16, 22, 29, 0.9)';
+    // Classic CS 1.2 Translucent Emerald Green Radar Screen
+    ctx.fillStyle = 'rgba(6, 44, 16, 0.80)';
     ctx.fillRect(0, 0, w, h);
 
+    // Classic CS 1.2 Green Crosshairs & Range Rings
+    ctx.strokeStyle = 'rgba(58, 255, 108, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, 0); ctx.lineTo(cx, h);
+    ctx.moveTo(0, cy); ctx.lineTo(w, cy);
+    ctx.arc(cx, cy, cx * 0.52, 0, Math.PI * 2);
+    ctx.stroke();
+
     // Rotate radar relative to local player's yaw so forward is always UP on radar!
+    ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(this.localPlayer.yaw);
 
     const px = this.localPlayer.x;
     const pz = this.localPlayer.z;
 
-    // Draw Dust 2 sandstone walls on radar
-    ctx.fillStyle = 'rgba(218, 186, 136, 0.45)';
+    // Draw Canonical de_dust2 Corridors & Glass Walls on CS 1.2 Radar
+    ctx.fillStyle = 'rgba(72, 245, 128, 0.34)';
+    ctx.strokeStyle = 'rgba(110, 255, 165, 0.55)';
+    ctx.lineWidth = 0.8;
     for (const rw of this.world.radarWalls) {
       const rx = (rw.minX - px) * scale;
       const rz = (rw.minZ - pz) * scale;
@@ -2201,50 +2251,46 @@ class CS2Dust2Game {
       const bs = this.world.bombsites[key].center;
       const bx = (bs.x - px) * scale;
       const bz = (bs.z - pz) * scale;
-      ctx.fillStyle = 'rgba(220, 62, 48, 0.88)';
-      ctx.beginPath();
-      ctx.arc(bx, bz, 7, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 156, 0, 0.90)';
+      ctx.fillRect(bx - 6, bz - 6, 12, 12);
       ctx.save();
       ctx.translate(bx, bz);
       ctx.rotate(-this.localPlayer.yaw);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 9px sans-serif';
+      ctx.fillStyle = '#08180a';
+      ctx.font = 'bold 9px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(key, 0, 0.5);
       ctx.restore();
     }
 
-    // Teammates & Spotted Enemies
+    // Teammates & Spotted Enemies (Classic CS 1.2 Crisp Pixel Squares!)
     for (const ch of this.getAllCharacters()) {
       if (!ch.alive || ch.id === this.localPlayer.id) continue;
       const sameTeam = ch.team === this.localPlayer.team;
       if (!sameTeam) {
-        // Show enemy on radar if within 26m or firing
         const d = Math.hypot(ch.x - px, ch.z - pz);
         if (d > 26) continue;
       }
       const dx = (ch.x - px) * scale;
       const dz = (ch.z - pz) * scale;
-      ctx.fillStyle = sameTeam ? (ch.team === 'CT' ? '#6cb8ff' : '#ffc864') : '#ff473d';
-      ctx.beginPath();
-      ctx.arc(dx, dz, sameTeam ? 3.8 : 3.4, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = sameTeam ? '#52ff7a' : '#ff382e';
+      ctx.fillRect(dx - 3, dz - 3, 6, 6);
     }
 
-    // Planted C4 blinking red dot
+    // Planted C4 blinking red square
     if (this.bomb.planted) {
-      ctx.fillStyle = '#ff2a2a';
-      ctx.beginPath();
-      ctx.arc((this.bomb.x - px) * scale, (this.bomb.z - pz) * scale, 5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = '#ff2222';
+      const bx = (this.bomb.x - px) * scale;
+      const bz = (this.bomb.z - pz) * scale;
+      ctx.fillRect(bx - 4.5, bz - 4.5, 9, 9);
     }
 
     ctx.restore();
+    ctx.restore();
 
-    // Local Player center white arrow pointing UP
-    ctx.fillStyle = '#ffffff';
+    // Local Player center crisp CS 1.2 white/green chevron pointing UP
+    ctx.fillStyle = '#b8ffca';
     ctx.beginPath();
     ctx.moveTo(cx, cy - 5);
     ctx.lineTo(cx - 4, cy + 4);
@@ -2321,10 +2367,10 @@ class CS2Dust2Game {
     this.lastFrameTime = nowMs;
 
     if (!this.inMatch) {
-      // Cinematic aerial orbit over sunny Dust 2 while in Main Menu or HUD Button Editor!
-      const t = nowMs * 0.00018;
-      this.camera.position.set(Math.cos(t) * 34, 15.5, Math.sin(t) * 34);
-      this.camera.lookAt(4, 1.5, -10);
+      // Cinematic aerial orbit over CS 1.2 Neo-Dust2 showcasing Panoramic Glass & Wall Graffiti!
+      const t = nowMs * 0.00019;
+      this.camera.position.set(Math.cos(t) * 32, 13.8, Math.sin(t) * 32);
+      this.camera.lookAt(3, 2.4, -9);
       if (this.viewWeaponMesh) this.viewWeaponMesh.visible = false;
       this.renderer.render(this.scene, this.camera);
       requestAnimationFrame((nt) => this.loop(nt));
@@ -2499,17 +2545,21 @@ class CS2Dust2Game {
 
       this.sendHostWorldSnapshot(nowMs);
     } else {
-      // Interpolate Bots on non-host Wi-Fi clients
+      // Interpolate Bots on non-host Wi-Fi clients (estimate vx/vz so skeletal gait animations blend smoothly!)
       for (const bot of this.bots) {
         if (bot.targetX !== undefined) {
-          bot.x += (bot.targetX - bot.x) * Math.min(1, dt * 15);
+          const dx = bot.targetX - bot.x;
+          const dz = bot.targetZ - bot.z;
+          bot.vx = dx * 12;
+          bot.vz = dz * 12;
+          bot.x += dx * Math.min(1, dt * 15);
           bot.y += (bot.targetY - bot.y) * Math.min(1, dt * 15);
-          bot.z += (bot.targetZ - bot.z) * Math.min(1, dt * 15);
+          bot.z += dz * Math.min(1, dt * 15);
         }
       }
     }
 
-    // 6. Interpolate Remote Human Wi-Fi Teammates/Opponents & Update 3D Soldier Meshes
+    // 6. Interpolate Remote Human Wi-Fi Teammates/Opponents & Update Rigged 3D Soldier Skeletons
     for (const [, rp] of this.remotePlayers) {
       if (rp.targetX !== undefined) {
         rp.x += (rp.targetX - rp.x) * Math.min(1, dt * 16);
@@ -2527,7 +2577,7 @@ class CS2Dust2Game {
         this.scene.add(mesh);
         this.characterMeshes.set(ch.id, mesh);
       }
-      updateSoldierPose(mesh, ch, timeSec);
+      updateSoldierPose(mesh, ch, timeSec, dt);
     }
 
     // 7. Update C4 Bomb, Projectiles, Smokes, Tracers & HUD

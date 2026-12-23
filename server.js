@@ -16,11 +16,12 @@ const HOST = (process.env.K_SERVICE || process.env.LAN === '1' || process.env.HO
 app.disable('x-powered-by');
 app.use(express.json());
 
-// Serve Three.js locally so the entire game runs without external CDNs (works on isolated Wi-Fi hotspots)
+// Serve Three.js and JSM addons locally so the entire game runs without external CDNs (works on isolated Wi-Fi hotspots)
 app.get('/vendor/three.module.js', (_req, res) => {
   res.type('application/javascript');
   res.sendFile(path.join(__dirname, 'node_modules', 'three', 'build', 'three.module.min.js'));
 });
+app.use('/vendor/addons', express.static(path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm')));
 
 // Helper to extract client network fingerprint so devices on the same Wi-Fi hotspot discover each other automatically
 function getNetworkKey(req) {

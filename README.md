@@ -35,5 +35,12 @@ npm run lan
 - `public/js/physics-weapons.js` — физика движения, коллизии, расчёт отдачи, урона и рейкастинг.
 - `public/js/bots.js` — граф навигации Dust 2 и ИИ ботов 5 уровней сложности.
 - `public/js/hud-editor.js` — мультитач-управление и интерактивный редактор кнопок.
-- `public/js/models.js` — 3D-модели оружия от первого лица и бойцов `CT` / `T`.
+- `public/js/models.js` — готовые скелетные 3D-модели бойцов Спецназа (`public/models/ct_swat.glb`) и Террористов (`public/models/t_soldier.glb`) со сплит-анимацией движения (ходьба, бег, присед, прыжок, наклон торса по прицелу, отдача, смерть) и 3D-оружие.
 - `public/js/audio.js` — процедурный Web Audio синтезатор выстрелов, шагов, попаданий, гранат и таймера `C4`.
+
+## Лицензии 3D-моделей и анимаций персонажей
+
+- **Спецназ (`public/models/ct_swat.glb`)**: *"Military tactical suit (LowPolyGameReady)"* — автор **DanlyVostok (1799danly)**, лицензия [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (адаптировано из `MoLing14725/Magdump`).
+- **Террорист и скелетный риг (`public/models/t_soldier.glb`)**: *"FREE [Military Soldier] RIGGED"* — автор **BAMEN**, лицензия [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **Анимации движения и боя**: **Quaternius Universal Animation Library 1 & 2** (CC0) и mocap-циклы **100STYLE** — авторы **Ian Mason, Sebastian Starke, Taku Komura** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+

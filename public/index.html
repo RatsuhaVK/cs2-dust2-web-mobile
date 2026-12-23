@@ -3,12 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Counter-Strike 2: Dust 2 — Веб и Мобильная Версия</title>
-  <meta name="description" content="Тактический 3D-шутер Counter-Strike 2 на классической карте Dust 2 с командной игрой по Wi-Fi, настройкой уровня ботов и редактируемыми сенсорными кнопками." />
-  <meta name="theme-color" content="#161b22" />
+  <title>Counter-Strike 1.2 Classic: de_dust2 — Панорамный Нео-Мир</title>
+  <meta name="description" content="Классическая графика Counter-Strike 1.2 (GoldSrc), точная геометрия карты de_dust2 с панорамными стеклянными фасадами и безумными граффити на стенах." />
+  <meta name="theme-color" content="#141914" />
   <link rel="icon" href="data:," />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three.module.js",
+      "three/addons/": "/vendor/addons/"
+    }
+  }
+  </script>
 </head>
 <body>
   <!-- Screen-reader live announcer for draggable HUD controls -->
@@ -183,8 +191,8 @@
     <div class="lobby-shell">
       <header class="brand-bar">
         <div class="brand-title-group">
-          <h1>Counter-Strike 2 · Dust II</h1>
-          <p class="brand-sub">Классическая физика, командная игра по точке доступа Wi-Fi, умные боты и настраиваемое управление</p>
+          <h1>Counter-Strike 1.2 · de_dust2</h1>
+          <p class="brand-sub">Классическая GoldSrc-графика CS 1.2, точная карта Dust 2 в футуристическом мире панорамных окон и безумных граффити</p>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
           <button type="button" class="btn btn-secondary" id="btn-menu-edit-hud">Настроить кнопки управления</button>

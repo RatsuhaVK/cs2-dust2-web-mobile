@@ -1,10 +1,15 @@
-const CACHE_NAME = 'cs2-dust2-v2';
+const CACHE_NAME = 'cs12-dust2-rigged-v5';
 const ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/manifest.webmanifest',
   '/vendor/three.module.js',
+  '/vendor/addons/loaders/GLTFLoader.js',
+  '/vendor/addons/utils/SkeletonUtils.js',
+  '/vendor/addons/utils/BufferGeometryUtils.js',
+  '/models/ct_swat.glb',
+  '/models/t_soldier.glb',
   '/js/audio.js',
   '/js/physics-weapons.js',
   '/js/map-dust2.js',

@@ -64,48 +64,51 @@ export const BOT_DIFFICULTIES = [
 const CT_BOT_NAMES = ['Phoenix_CT', 'Alpha', 'Guardian', 'Sokol', 'Vanguard', 'Titan', 'Spectre', 'Bizon'];
 const T_BOT_NAMES = ['Mirage_T', 'Kobra', 'baron', 'Shakal', 'DustKing', 'Scorpion', 'Vortex', 'Nomad'];
 
-// Dust 2 Tactical Navigation Graph mapped directly to map-dust2.js corridors & elevations
+// Canonical CS 1.2 de_dust2 Tactical Navigation Graph mapped 1:1 to map-dust2.js corridors, stairs & elevations
 export const DUST2_WAYPOINTS = [
-  // T-Spawn (0..3)
-  { id: 0,  x: 0,    y: 0.0,  z: 43,  tag: 't_spawn', edges: [1, 2, 3] },
-  { id: 1,  x: -16,  y: 0.0,  z: 41,  tag: 't_west',  edges: [0, 4] },
-  { id: 2,  x: 16,   y: 0.0,  z: 41,  tag: 't_east',  edges: [0, 5] },
-  { id: 3,  x: -1,   y: 0.0,  z: 31,  tag: 'suicide', edges: [0, 12] },
+  // Elevated T-Spawn Balcony (+2.2m) & Suicide (0..3)
+  { id: 0,  x: -1.5,  y: 2.2,  z: 42.5,  tag: 't_spawn_c',       edges: [1, 2, 3] },
+  { id: 1,  x: -24.0, y: 2.2,  z: 42.0,  tag: 't_spawn_w',       edges: [0, 4] },
+  { id: 2,  x: 11.5,  y: 2.2,  z: 42.5,  tag: 't_spawn_e',       edges: [0, 5] },
+  { id: 3,  x: -1.5,  y: 0.5,  z: 25.5,  tag: 'suicide',         edges: [0, 13] },
 
-  // Outside Long -> Long Doors -> Long A -> Pit -> A-Ramp -> A-Site (4..11)
-  { id: 4,  x: -35,  y: 0.0,  z: 33,  tag: 'b_tun_entry', edges: [1, 22] },
-  { id: 5,  x: 27,   y: 0.0,  z: 33,  tag: 'out_long',    edges: [2, 6, 13] },
-  { id: 6,  x: 27,   y: 0.0,  z: 20,  tag: 'long_doors',  edges: [5, 7] },
-  { id: 7,  x: 29,   y: 0.0,  z: 8,   tag: 'long_south',  edges: [6, 8, 9] },
-  { id: 8,  x: 41,   y: -1.7, z: 20,  tag: 'pit',         edges: [7] },
-  { id: 9,  x: 34,   y: 0.0,  z: -6,  tag: 'long_north',  edges: [7, 10, 19] },
-  { id: 10, x: 35,   y: 1.4,  z: -21, tag: 'a_ramp',      edges: [9, 11] },
-  { id: 11, x: 31,   y: 2.6,  z: -35, tag: 'site_a',      edges: [10, 16, 29] },
+  // T-West -> Outside Tunnels | T-Ramp -> Outside Long -> Long House -> Pit -> Long A -> A-Site (4..12)
+  { id: 4,  x: -36.0, y: 1.1,  z: 23.0,  tag: 'out_tunnels',     edges: [1, 24] },
+  { id: 5,  x: 26.5,  y: 0.0,  z: 38.0,  tag: 't_ramp_bot',      edges: [2, 6] },
+  { id: 6,  x: 26.0,  y: 0.0,  z: 25.5,  tag: 'out_long',        edges: [5, 7, 14] },
+  { id: 7,  x: 27.8,  y: 0.0,  z: 16.0,  tag: 'long_house',      edges: [6, 8] },
+  { id: 8,  x: 31.2,  y: 0.0,  z: 5.5,   tag: 'long_doors_out',  edges: [7, 9, 10] },
+  { id: 9,  x: 40.5,  y: -2.1, z: 19.5,  tag: 'pit',             edges: [8] },
+  { id: 10, x: 36.0,  y: 0.0,  z: -6.0,  tag: 'long_a',          edges: [8, 11, 21] },
+  { id: 11, x: 39.0,  y: 1.3,  z: -20.5, tag: 'a_ramp',          edges: [10, 12] },
+  { id: 12, x: 31.5,  y: 2.6,  z: -32.0, tag: 'site_a',          edges: [11, 18, 31, 32] },
 
-  // Mid -> Catwalk -> Short A Bridge -> A-Site (12..16)
-  { id: 12, x: -1,   y: 0.0,  z: 18,  tag: 'top_mid',     edges: [3, 13, 14] },
-  { id: 13, x: 11,   y: 0.2,  z: 23,  tag: 'cat_entry',   edges: [5, 12, 15] },
-  { id: 14, x: -2,   y: 0.0,  z: 0,   tag: 'mid_xbox',    edges: [12, 17, 24] },
-  { id: 15, x: 11,   y: 1.8,  z: 6,   tag: 'catwalk',     edges: [13, 16] },
-  { id: 16, x: 12,   y: 2.6,  z: -18, tag: 'short_a',     edges: [15, 11] },
+  // Top Mid -> Catwalk -> Zig-Zag Short A Elbow -> Short Stairs & Skybridge -> A-Site (13..18)
+  { id: 13, x: -1.5,  y: 0.0,  z: 19.5,  tag: 'top_mid',         edges: [3, 14, 15, 16] },
+  { id: 14, x: 11.0,  y: 0.0,  z: 22.5,  tag: 'mid_long_conn',   edges: [13, 6] },
+  { id: 15, x: -2.0,  y: 0.0,  z: 0.0,   tag: 'mid_center',      edges: [13, 19, 26] },
+  { id: 16, x: 8.0,   y: 1.65, z: 4.0,   tag: 'catwalk',         edges: [13, 17] },
+  { id: 17, x: 17.0,  y: 1.65, z: -8.5,  tag: 'zig_elbow',       edges: [16, 18] },
+  { id: 18, x: 16.8,  y: 2.6,  z: -22.0, tag: 'short_a_bridge',  edges: [17, 12, 31] },
 
-  // Mid Doors -> CT Mid -> CT Spawn Underpass -> CT Cross (17..21)
-  { id: 17, x: -1,   y: 0.0,  z: -8,  tag: 'mid_doors_s', edges: [14, 18] },
-  { id: 18, x: -3,   y: 0.0,  z: -17, tag: 'ct_mid',      edges: [17, 20, 26, 28] },
-  { id: 19, x: 30,   y: 0.0,  z: -15, tag: 'ct_cross',    edges: [9, 21, 10] },
-  { id: 20, x: 6,    y: -1.2, z: -16, tag: 'ct_spawn_w',  edges: [18, 21] },
-  { id: 21, x: 19,   y: -1.2, z: -16, tag: 'ct_spawn_e',  edges: [20, 19] },
+  // Mid Double Doors -> CT Mid -> Sunken CT Spawn Underpass (-1.6m) -> CT Cross (19..23)
+  { id: 19, x: -1.5,  y: 0.0,  z: -8.0,  tag: 'mid_doors_s',     edges: [15, 20] },
+  { id: 20, x: -2.0,  y: 0.0,  z: -19.5, tag: 'ct_mid',          edges: [19, 22, 28, 30] },
+  { id: 21, x: 28.5,  y: 0.0,  z: -21.0, tag: 'ct_cross',        edges: [10, 23] },
+  { id: 22, x: 10.5,  y: -1.6, z: -21.5, tag: 'ct_spawn_w',      edges: [20, 23] },
+  { id: 23, x: 18.5,  y: -1.6, z: -21.5, tag: 'ct_spawn_e',      edges: [22, 21] },
 
-  // Upper B Tunnels -> Lower B Tunnels -> B Bombsite -> B Doors / Window (22..29)
-  { id: 22, x: -36,  y: 0.0,  z: 16,  tag: 'upper_tun_s', edges: [4, 23] },
-  { id: 23, x: -34,  y: 0.0,  z: 0,   tag: 'upper_tun_m', edges: [22, 24, 25] },
-  { id: 24, x: -16,  y: 0.0,  z: 0,   tag: 'lower_tun',   edges: [23, 14] },
-  { id: 25, x: -37,  y: 0.0,  z: -17, tag: 'b_tun_exit',  edges: [23, 27] },
-  { id: 26, x: -13,  y: 0.0,  z: -24, tag: 'outside_b',   edges: [18, 27, 28] },
-  { id: 27, x: -33,  y: 0.0,  z: -32, tag: 'site_b',      edges: [25, 26, 30] },
-  { id: 28, x: -12,  y: 0.0,  z: -35, tag: 'ct_mid_n',    edges: [18, 26] },
-  { id: 29, x: 23,   y: 2.6,  z: -41, tag: 'site_a_back', edges: [11] },
-  { id: 30, x: -41,  y: 0.0,  z: -38, tag: 'site_b_back', edges: [27] }
+  // Upper B Tunnels (+1.1m) -> Lower B Staircase (-0.5m) -> B Tunnel Exit -> Bombsite B (24..33)
+  { id: 24, x: -35.5, y: 1.1,  z: 12.5,  tag: 'upper_b_s',       edges: [4, 25] },
+  { id: 25, x: -30.0, y: 1.1,  z: 0.0,   tag: 'upper_b_mid',     edges: [24, 26, 27] },
+  { id: 26, x: -15.0, y: -0.5, z: 0.0,   tag: 'lower_b',         edges: [25, 15] },
+  { id: 27, x: -37.8, y: 0.2,  z: -15.5, tag: 'b_tun_exit',      edges: [25, 29] },
+  { id: 28, x: -13.5, y: 0.0,  z: -23.25,tag: 'outside_b_doors', edges: [20, 29, 30] },
+  { id: 29, x: -27.5, y: 0.0,  z: -31.0, tag: 'site_b',          edges: [27, 28, 33] },
+  { id: 30, x: -13.5, y: 0.0,  z: -36.0, tag: 'ct_mid_north',    edges: [20, 28] },
+  { id: 31, x: 23.5,  y: 2.6,  z: -38.5, tag: 'site_a_plat',     edges: [18, 12] },
+  { id: 32, x: 40.5,  y: 2.6,  z: -43.0, tag: 'goose',           edges: [12] },
+  { id: 33, x: -41.5, y: 0.8,  z: -39.0, tag: 'site_b_backplat', edges: [29] }
 ];
 
 const wpById = new Map(DUST2_WAYPOINTS.map((w) => [w.id, w]));
@@ -424,26 +427,26 @@ export function computeBotInput(bot, ctx, nowMs, dt) {
   const needRepath = nowMs >= ai.repathAt || !ai.path || ai.path.length === 0;
   if (needRepath) {
     ai.repathAt = nowMs + 3200 + Math.random() * 1800;
-    let goalWp = 14;
+    let goalWp = 15;
 
     if (ctx.bomb.planted) {
       // Everyone converges on planted C4 site!
       const distA = Math.hypot(ctx.bomb.x - 31, ctx.bomb.z - (-35));
-      goalWp = distA < 22 ? 11 : 27;
+      goalWp = distA < 24 ? 12 : 29;
     } else if (bot.team === 'T') {
       if (ctx.droppedC4 && !ctx.anyTHasC4) {
         goalWp = nearestWaypoint(ctx.droppedC4.x, ctx.droppedC4.y, ctx.droppedC4.z).id;
       } else {
         // Coordinated T attack site (ctx.tAttackTarget is 'A' or 'B' chosen per round)
         if (ctx.tAttackTarget === 'B') {
-          goalWp = Math.random() < 0.75 ? 27 : 26; // B via Upper Tunnel or Mid-to-B split!
+          goalWp = Math.random() < 0.72 ? 29 : 28; // B via Upper Tunnel or Mid-to-B split!
         } else {
-          goalWp = Math.random() < 0.55 ? 11 : 16; // A via Long A or Short A!
+          goalWp = Math.random() < 0.52 ? 12 : 18; // A via Long A or Zig-Zag Short A!
         }
       }
     } else {
-      // CT Defensive holds: A-Site (11), Long A (9), Short A (16), Mid Doors (18), B-Site (27)
-      const ctPosts = [11, 27, 9, 18, 16, 30];
+      // CT Defensive holds: A-Site (12), B-Site (29), Long A (10), CT Mid (20), Short A (18), Goose (32)
+      const ctPosts = [12, 29, 10, 20, 18, 32];
       goalWp = ctPosts[(bot.slotIndex || 0) % ctPosts.length];
       // After 25s into round, CTs patrol between sites if quiet
       if (Math.random() < 0.35) {
