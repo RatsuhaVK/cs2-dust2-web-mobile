@@ -350,9 +350,16 @@ class CS2Dust2Game {
           rp.yaw = msg.state.yaw;
           rp.pitch = msg.state.pitch;
           rp.vx = msg.state.vx || 0;
+          rp.vy = msg.state.vy || 0;
           rp.vz = msg.state.vz || 0;
+          if (msg.state.ground !== undefined) rp.onGround = Boolean(msg.state.ground);
           rp.isCrouching = Boolean(msg.state.crouch);
           rp.activeWeapon = msg.state.wep || rp.activeWeapon;
+          if (msg.state.reload) {
+            rp.reloadUntil = Math.max(rp.reloadUntil || 0, performance.now() + 350);
+          } else if (msg.state.reload === false) {
+            rp.reloadUntil = 0;
+          }
         }
         break;
       }
@@ -1230,6 +1237,9 @@ class CS2Dust2Game {
       this.spawnBulletTracer(origin, endPoint);
       if (!isLocalShooter) {
         const sMesh = this.characterMeshes.get(shooter.id);
+        if (sMesh?.userData?.rigged) {
+          sMesh.userData.rigged.recoilTimer = 0.11;
+        }
         const tpFlash = sMesh?.userData?.thirdPersonFlash;
         if (tpFlash) {
           tpFlash.visible = true;
@@ -1993,10 +2003,13 @@ class CS2Dust2Game {
       x: Number(c.x.toFixed(2)),
       y: Number(c.y.toFixed(2)),
       z: Number(c.z.toFixed(2)),
+      vy: Number((c.vy || 0).toFixed(2)),
+      ground: c.onGround !== false,
       yaw: Number((c.yaw || 0).toFixed(2)),
       pitch: Number((c.pitch || 0).toFixed(2)),
       crouch: Boolean(c.isCrouching),
-      wep: c.activeWeapon
+      wep: c.activeWeapon,
+      reload: c.id === this.localPlayer.id ? (this.reloadEndsAt > nowMs) : Boolean(c.reloadUntil && c.reloadUntil > nowMs)
     }));
 
     this.wsSend({
@@ -2039,12 +2052,14 @@ class CS2Dust2Game {
         botIdsSeen.add(sc.id);
         let b = this.bots.find((x) => x.id === sc.id);
         if (!b) {
-          b = { ...sc, vx: 0, vz: 0 };
+          b = { ...sc, vx: 0, vy: sc.vy || 0, vz: 0, onGround: sc.ground !== false };
           this.bots.push(b);
         } else {
           b.targetX = sc.x;
           b.targetY = sc.y;
           b.targetZ = sc.z;
+          b.vy = sc.vy || 0;
+          b.onGround = sc.ground !== false;
           b.yaw = sc.yaw;
           b.pitch = sc.pitch;
           b.alive = sc.alive;
@@ -2056,6 +2071,7 @@ class CS2Dust2Game {
           b.hasC4 = sc.hasC4;
           b.isCrouching = sc.crouch;
           b.activeWeapon = sc.wep;
+          b.reloadUntil = sc.reload ? Math.max(b.reloadUntil || 0, now + 350) : 0;
         }
       } else {
         const rp = this.remotePlayers.get(sc.id);
@@ -2469,11 +2485,14 @@ class CS2Dust2Game {
           y: Number(lp.y.toFixed(2)),
           z: Number(lp.z.toFixed(2)),
           vx: Number((lp.vx || 0).toFixed(2)),
+          vy: Number((lp.vy || 0).toFixed(2)),
           vz: Number((lp.vz || 0).toFixed(2)),
+          ground: lp.onGround !== false,
           yaw: Number(lp.yaw.toFixed(2)),
           pitch: Number(lp.pitch.toFixed(2)),
           crouch: lp.isCrouching,
-          wep: lp.activeWeapon
+          wep: lp.activeWeapon,
+          reload: this.reloadEndsAt > nowMs
         }
       });
     }

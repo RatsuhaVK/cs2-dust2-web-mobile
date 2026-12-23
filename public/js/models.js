@@ -1,6 +1,6 @@
 // Realistic Rigged 3D Special Forces (CT SWAT) & Terrorist (T) Character System
-// Uses ready-made Mixamo-rigged SkinnedMesh GLBs (/models/ct_swat.glb & /models/t_soldier.glb)
-// with split-body motion-captured locomotion, crouch, jump, spine aim-pitch, hit flinch, death & hand-tracked 3D weapons
+// Zero-waist-wobble full-body aimed locomotion, 4-way mocap strafe footwork, 3-phase athletic jump (takeoff/tuck/landing squat),
+// clean-trimmed tactical crouch, world-space vertical aim pitch (no PropertyMixer accumulation), reload/recoil/flinch & death
 
 import * as THREE from '/vendor/three.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -152,7 +152,6 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
   const sleeve = team === 'T' ? sharedMats.sleeveT : sharedMats.sleeveCt;
 
   if (isFirstPerson) {
-    // Sculpted rounded forearms & tactical fingerless gloves
     const rightForearm = cyl(0.036, 0.042, 0.24, sleeve, 0.035, -0.10, 0.23, Math.PI / 2 + 0.18, 12);
     const rightGlove = box(0.064, 0.064, 0.13, sharedMats.glove, 0.03, -0.08, 0.07, 0.18);
     const leftForearm = cyl(0.034, 0.040, 0.25, sleeve, -0.075, -0.095, 0.05, Math.PI / 2 + 0.14, 12);
@@ -278,10 +277,11 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
 }
 
 // ============================================================================
-// 3. MIXAMO SKELETON RETARGETING & SPLIT-BODY MOTION-CAPTURE CLIP ENGINE
+// 3. ZERO-WOBBLE SKELETAL CLIP SANITIZATION, GROUNDING & RETARGETING
 // ============================================================================
-const UPPER_BODY_RE = /Spine|Neck|Head|Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Pinky/;
-const TARGET_STAND_HEIGHT = 1.78; // Matches PLAYER_CONSTANTS.STAND_HEIGHT
+const TARGET_STAND_HEIGHT = 1.78;
+const LEG_ONLY_RE = /^(LeftUpLeg|RightUpLeg|LeftLeg|RightLeg|LeftFoot|RightFoot|LeftToeBase|RightToeBase)$/;
+const UPPER_ARMS_RE = /^(Spine1|Spine2|LeftShoulder|RightShoulder|LeftArm|RightArm|LeftForeArm|RightForeArm|LeftHand|RightHand|LeftHand.*|RightHand.*)$/;
 
 const BONE_MAP = {
   hips: 'Hips',
@@ -303,9 +303,13 @@ const BONE_MAP = {
   rToe: 'RightToeBase'
 };
 
-// Normalizes 'mixamorig:RightHand_011', 'mixamorigRightHand', etc. -> 'RightHand'
 function boneKey(name = '') {
   return name.replace(/^mixamorig:?/, '').replace(/_\d+$/, '');
+}
+
+function trackBoneKey(trackName) {
+  const dot = trackName.lastIndexOf('.');
+  return boneKey(dot >= 0 ? trackName.slice(0, dot) : trackName);
 }
 
 function findRigBones(root) {
@@ -320,32 +324,209 @@ function findRigBones(root) {
   return out;
 }
 
-function splitClip(clip, upper) {
-  if (!clip) return null;
-  const tracks = clip.tracks.filter((t) => {
-    const nodeName = THREE.PropertyBinding.parseTrackName(t.name).nodeName;
-    const key = boneKey(nodeName);
-    if (key === 'Hips') return !upper;
-    return upper ? UPPER_BODY_RE.test(key) : !UPPER_BODY_RE.test(key);
-  });
-  return new THREE.AnimationClip(`${clip.name}_${upper ? 'up' : 'lo'}`, clip.duration, tracks);
+// 1. Resample interior [trimStart .. duration - trimEnd] to strip corrupt FBX t=0 / t=end boundary snaps,
+//    close cyclic loops seamlessly, and dampen excessive Hips quaternion sway so characters NEVER wobble!
+function polishFullBodyClip(srcClip, { trimStart = 0, trimEnd = 0, seamlessLoop = false, hipDamp = 0.55 } = {}) {
+  if (!srcClip) return null;
+  const t0 = Math.max(0, trimStart);
+  const t1 = Math.max(t0 + 0.05, srcClip.duration - Math.max(0, trimEnd));
+  const dur = t1 - t0;
+  const needsTrim = t0 > 1e-4 || trimEnd > 1e-4;
+  const steps = Math.max(8, Math.round(dur * 30));
+  const outTimes = needsTrim
+    ? Float32Array.from({ length: steps + 1 }, (_, i) => (dur * i) / steps)
+    : null;
+
+  const newTracks = [];
+  const qA = new THREE.Quaternion();
+  const qB = new THREE.Quaternion();
+  const vA = new THREE.Vector3();
+  const vB = new THREE.Vector3();
+
+  for (const srcTrack of srcClip.tracks) {
+    const isQuat = srcTrack.name.endsWith('.quaternion');
+    const isPos = srcTrack.name.endsWith('.position');
+    let track;
+
+    if (needsTrim && (isQuat || isPos)) {
+      const size = srcTrack.getValueSize();
+      const interp = srcTrack.createInterpolant();
+      const vals = new Float32Array((steps + 1) * size);
+      for (let i = 0; i <= steps; i++) {
+        const sample = interp.evaluate(t0 + outTimes[i]);
+        if (isQuat) {
+          qA.fromArray(sample, 0).normalize();
+          qA.toArray(vals, i * 4);
+        } else {
+          vals[i * 3] = sample[0];
+          vals[i * 3 + 1] = sample[1];
+          vals[i * 3 + 2] = sample[2];
+        }
+      }
+      if (seamlessLoop && steps >= 4) {
+        // Smooth 2-frame cyclic closure into frame 0 so loops never click at the seam
+        if (isQuat) {
+          qB.fromArray(vals, 0);
+          for (const [idx, alpha] of [[steps - 2, 0.33], [steps - 1, 0.67], [steps, 1.0]]) {
+            qA.fromArray(vals, idx * 4);
+            if (qA.dot(qB) < 0) qA.set(-qA.x, -qA.y, -qA.z, -qA.w);
+            qA.slerp(qB, alpha).toArray(vals, idx * 4);
+          }
+        } else {
+          vB.fromArray(vals, 0);
+          for (const [idx, alpha] of [[steps - 2, 0.33], [steps - 1, 0.67], [steps, 1.0]]) {
+            vA.fromArray(vals, idx * 3).lerp(vB, alpha).toArray(vals, idx * 3);
+          }
+        }
+      }
+      track = isQuat
+        ? new THREE.QuaternionKeyframeTrack(srcTrack.name, outTimes.slice(), vals)
+        : new THREE.VectorKeyframeTrack(srcTrack.name, outTimes.slice(), vals);
+    } else {
+      track = srcTrack.clone();
+    }
+
+    // Dampen excessive Hips quaternion yaw/roll sway toward the clip's average Hips orientation
+    if (hipDamp > 0 && isQuat && trackBoneKey(track.name) === 'Hips') {
+      const { values } = track;
+      const n = track.times.length;
+      if (n >= 2) {
+        const meanQ = new THREE.Quaternion(0, 0, 0, 0);
+        const firstQ = new THREE.Quaternion().fromArray(values, 0);
+        for (let i = 0; i < n; i++) {
+          qA.fromArray(values, i * 4);
+          if (qA.dot(firstQ) < 0) qA.set(-qA.x, -qA.y, -qA.z, -qA.w);
+          meanQ.x += qA.x;
+          meanQ.y += qA.y;
+          meanQ.z += qA.z;
+          meanQ.w += qA.w;
+        }
+        meanQ.normalize();
+        for (let i = 0; i < n; i++) {
+          qA.fromArray(values, i * 4);
+          if (qA.dot(meanQ) < 0) qA.set(-qA.x, -qA.y, -qA.z, -qA.w);
+          qA.slerp(meanQ, hipDamp);
+          qA.toArray(values, i * 4);
+        }
+      }
+    }
+
+    newTracks.push(track);
+  }
+
+  return new THREE.AnimationClip(srcClip.name, needsTrim ? dur : srcClip.duration, newTracks);
 }
 
-// Smooth out the first 3 lead-in frames of idle loops so feet stay rock-steady across loop wraps
-function cleanIdleLowerClip(clip) {
-  const lower = splitClip(clip, false)?.clone();
-  if (!lower) return null;
-  for (const track of lower.tracks) {
-    const { times, values } = track;
-    const size = track.getValueSize();
-    for (let i = 0; i < times.length && times[i] < 0.1; i++) {
-      values.copyWithin(i * size, values.length - size);
+// Split a grounded full-body clip into unified Torso (Hips + Spine..Hands) & Legs (LeftUpLeg..ToeBase)
+function splitClipTorsoAndLegs(fullClip) {
+  if (!fullClip) return { torso: null, legs: null };
+  const torsoTracks = [];
+  const legTracks = [];
+  for (const t of fullClip.tracks) {
+    if (LEG_ONLY_RE.test(trackBoneKey(t.name))) {
+      legTracks.push(t.clone());
+    } else {
+      torsoTracks.push(t.clone());
     }
   }
-  return lower;
+  return {
+    torso: new THREE.AnimationClip(`${fullClip.name}_torso`, fullClip.duration, torsoTracks),
+    legs: new THREE.AnimationClip(`${fullClip.name}_legs`, fullClip.duration, legTracks)
+  };
 }
 
-// Retargets Mixamo-convention AnimationClips from t_soldier.glb onto ct_swat.glb
+// Extract ONLY leg tracks (LeftUpLeg..ToeBase) — leaves Hips & Spine 100% untouched so zero waist conflict!
+function extractLegOnlyClip(srcClip, newName, startSec = 0, endSec = null) {
+  if (!srcClip) return null;
+  const t0 = startSec;
+  const t1 = endSec !== null ? Math.min(srcClip.duration, endSec) : srcClip.duration;
+  const dur = Math.max(0.05, t1 - t0);
+  const steps = Math.max(8, Math.round(dur * 30));
+  const outTimes = Float32Array.from({ length: steps + 1 }, (_, i) => (dur * i) / steps);
+
+  const tracks = [];
+  for (const t of srcClip.tracks) {
+    if (!t.name.endsWith('.quaternion')) continue;
+    const key = trackBoneKey(t.name);
+    if (!LEG_ONLY_RE.test(key)) continue;
+
+    const interp = t.createInterpolant();
+    const vals = new Float32Array((steps + 1) * 4);
+    const q = new THREE.Quaternion();
+    for (let i = 0; i <= steps; i++) {
+      const sample = interp.evaluate(t0 + outTimes[i]);
+      q.fromArray(sample, 0).normalize();
+      q.toArray(vals, i * 4);
+    }
+    tracks.push(new THREE.QuaternionKeyframeTrack(t.name, outTimes, vals));
+  }
+  return new THREE.AnimationClip(newName, dur, tracks);
+}
+
+// Extract upper-arms/chest one-shot overlay (reload / throw) without touching Hips or lower Spine!
+function extractUpperActionClip(srcClip, newName) {
+  if (!srcClip) return null;
+  const tracks = srcClip.tracks
+    .filter((t) => t.name.endsWith('.quaternion') && UPPER_ARMS_RE.test(trackBoneKey(t.name)))
+    .map((t) => t.clone());
+  return new THREE.AnimationClip(newName, srcClip.duration, tracks);
+}
+
+// Shift Hips.position vertically so the lowest planted foot in `clip` matches `refFootY` of `aim_idle`
+function groundClipToReference(scene, clip, refFootY) {
+  if (!clip) return null;
+  const hipsTrack = clip.tracks.find((t) => t.name.endsWith('.position') && trackBoneKey(t.name) === 'Hips');
+  if (!hipsTrack) return clip;
+
+  const bones = findRigBones(scene);
+  if (!bones.hips?.parent || !bones.lFoot || !bones.rFoot) return clip;
+
+  const saved = [];
+  scene.traverse((o) => {
+    if (o.isBone) saved.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]);
+  });
+
+  const mixer = new THREE.AnimationMixer(scene);
+  const act = mixer.clipAction(clip);
+  act.reset().play();
+
+  let minFootY = Infinity;
+  const v = new THREE.Vector3();
+  const samples = 20;
+  for (let i = 1; i < samples; i++) {
+    mixer.setTime((clip.duration * i) / samples);
+    scene.updateMatrixWorld(true);
+    minFootY = Math.min(
+      minFootY,
+      bones.lFoot.getWorldPosition(v).y,
+      bones.rFoot.getWorldPosition(v).y
+    );
+  }
+  act.stop();
+  mixer.stopAllAction();
+  mixer.uncacheRoot(scene);
+
+  for (const [o, p, q, s] of saved) {
+    o.position.copy(p);
+    o.quaternion.copy(q);
+    o.scale.copy(s);
+  }
+  scene.updateMatrixWorld(true);
+
+  const dy = minFootY - refFootY;
+  if (Math.abs(dy) > 1e-4 && Number.isFinite(dy)) {
+    const toLocal = new THREE.Matrix3().setFromMatrix4(bones.hips.parent.matrixWorld.clone().invert());
+    const deltaLocal = new THREE.Vector3(0, -dy, 0).applyMatrix3(toLocal);
+    const vals = hipsTrack.values;
+    for (let i = 0; i < vals.length; i += 3) {
+      vals[i] += deltaLocal.x;
+      vals[i + 1] += deltaLocal.y;
+      vals[i + 2] += deltaLocal.z;
+    }
+  }
+  return clip;
+}
+
 function retargetMixamoClips(clips, srcScene, dstScene) {
   srcScene.updateMatrixWorld(true);
   dstScene.updateMatrixWorld(true);
@@ -404,7 +585,6 @@ function retargetMixamoClips(clips, srcScene, dstScene) {
 }
 
 function applyCTMaterials(scene) {
-  // Remove floating HeadphonesT prop authored above the tactical cap in ct_swat.glb
   const toRemove = [];
   scene.traverse((o) => {
     if (o.isMesh && /Headphone/i.test(o.material?.name || '')) {
@@ -413,7 +593,6 @@ function applyCTMaterials(scene) {
   });
   for (const o of toRemove) o.parent?.remove(o);
 
-  // Color-grade embedded PBR WebP tactical suit textures into Counter-Terrorist Urban Navy SWAT!
   scene.traverse((o) => {
     if (!o.isMesh) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -423,11 +602,11 @@ function applyCTMaterials(scene) {
       if (/Head/i.test(name)) {
         m.color.setHex(0xd8e2f0);
       } else if (/Cap/i.test(name)) {
-        m.color.setHex(0x3f6496); // SWAT Navy Tactical Helmet/Cap
+        m.color.setHex(0x3f6496);
       } else if (/Plate|Pads|Puches/i.test(name)) {
-        m.color.setHex(0x4b6a94); // Ballistic Navy-Slate Armor Rig
+        m.color.setHex(0x4b6a94);
       } else {
-        m.color.setHex(0x6b96cc); // SWAT Urban Blue-Navy Combat Suit
+        m.color.setHex(0x6b96cc);
       }
       m.metalness = Math.min(m.metalness ?? 0.15, 0.24);
       m.roughness = Math.max(m.roughness ?? 0.65, 0.48);
@@ -438,18 +617,17 @@ function applyCTMaterials(scene) {
 }
 
 function applyTerroristMaterials(scene) {
-  // Style t_soldier.glb into Dust 2 Elite Insurgent / Paramilitary Fighter with fabric-twill bump detail
   const bump = getFabricBumpTexture();
   const palette = {
-    Soldier_Clothes:  { color: 0xb99362, roughness: 0.82, metalness: 0.04, bumpScale: 0.012 }, // Desert sand cargo pants
-    Soldier_Fabric:   { color: 0x766846, roughness: 0.80, metalness: 0.04, bumpScale: 0.012 }, // Olive-tan rebel field jacket
-    Soldier_Armor:    { color: 0x3b2c20, roughness: 0.66, metalness: 0.12, bumpScale: 0.008 }, // Dark leather/kevlar chest rig
-    Soldier_Elements: { color: 0x2a231d, roughness: 0.62, metalness: 0.18, bumpScale: 0.005 }, // Straps, holster & belt gear
+    Soldier_Clothes:  { color: 0xb99362, roughness: 0.82, metalness: 0.04, bumpScale: 0.012 },
+    Soldier_Fabric:   { color: 0x766846, roughness: 0.80, metalness: 0.04, bumpScale: 0.012 },
+    Soldier_Armor:    { color: 0x3b2c20, roughness: 0.66, metalness: 0.12, bumpScale: 0.008 },
+    Soldier_Elements: { color: 0x2a231d, roughness: 0.62, metalness: 0.18, bumpScale: 0.005 },
     Soldier_Iron:     { color: 0x4b5158, roughness: 0.42, metalness: 0.30, bumpScale: 0 },
     Soldier_Metal:    { color: 0x5c636b, roughness: 0.38, metalness: 0.32, bumpScale: 0 },
-    Soldier_Skin:     { color: 0xd49b72, roughness: 0.62, metalness: 0.02, bumpScale: 0 },     // Natural human skin
+    Soldier_Skin:     { color: 0xd49b72, roughness: 0.62, metalness: 0.02, bumpScale: 0 },
     Soldier_Flesh:    { color: 0xc28660, roughness: 0.65, metalness: 0.02, bumpScale: 0 },
-    Soldier_Glass:    { color: 0x161215, roughness: 0.18, metalness: 0.28, bumpScale: 0 },     // Dark tinted Leet shades
+    Soldier_Glass:    { color: 0x161215, roughness: 0.18, metalness: 0.28, bumpScale: 0 },
     Soldier_Boots:    { color: 0x251f1a, roughness: 0.74, metalness: 0.08, bumpScale: 0.005 },
     Soldier_Shoes:    { color: 0x2d251e, roughness: 0.76, metalness: 0.06, bumpScale: 0.005 }
   };
@@ -477,6 +655,32 @@ function applyTerroristMaterials(scene) {
   });
 }
 
+function measureClipRefFootY(scene, clip) {
+  const bones = findRigBones(scene);
+  if (!clip || !bones.lFoot || !bones.rFoot) return 0.12;
+  const saved = [];
+  scene.traverse((o) => {
+    if (o.isBone) saved.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]);
+  });
+  const mixer = new THREE.AnimationMixer(scene);
+  const act = mixer.clipAction(clip);
+  act.reset().play();
+  mixer.setTime(clip.duration * 0.5);
+  scene.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  const refY = Math.min(bones.lFoot.getWorldPosition(v).y, bones.rFoot.getWorldPosition(v).y);
+  act.stop();
+  mixer.stopAllAction();
+  mixer.uncacheRoot(scene);
+  for (const [o, p, q, s] of saved) {
+    o.position.copy(p);
+    o.quaternion.copy(q);
+    o.scale.copy(s);
+  }
+  scene.updateMatrixWorld(true);
+  return refY;
+}
+
 function buildTeamTemplate(team, baseScene, rawClips) {
   baseScene.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(baseScene);
@@ -489,7 +693,6 @@ function buildTeamTemplate(team, baseScene, rawClips) {
   const scale = TARGET_STAND_HEIGHT / rawHeight;
   let yOffset = -bb.min.y * scale;
 
-  // Bind-pose sole thickness (distance from ankle/toe bone down to boot sole bottom)
   const bindFootY = bones.lFoot
     ? bones.lFoot.getWorldPosition(new THREE.Vector3()).y
     : bb.min.y + 0.11;
@@ -497,35 +700,86 @@ function buildTeamTemplate(team, baseScene, rawClips) {
 
   const byName = new Map(rawClips.map((c) => [c.name, c]));
   const pick = (...names) => names.map((n) => byName.get(n)).find(Boolean);
+  const pickPrefix = (prefix) => rawClips.find((c) => c.name.startsWith(prefix));
 
-  const lower = {
-    idle: cleanIdleLowerClip(pick('idle', 'aim_idle')),
-    walk: splitClip(pick('aim_walk', 'walk'), false),
-    run: splitClip(pick('aim_run', 'run'), false),
-    sprint: splitClip(pick('aim_sprint', 'sprint', 'aim_run'), false),
-    crouchIdle: cleanIdleLowerClip(pick('aim_crouch_idle', 'crouch_idle')),
-    crouchWalk: splitClip(pick('aim_crouch_walk', 'crouch_walk'), false),
-    jump: splitClip(pick('jump_loop', 'aim_idle'), false)
+  // Coherent FULL-BODY aimed locomotion clips (Hips + Spine authored together -> ZERO waist tear!)
+  // Trim corrupt FBX boundary keyframes (t=0 & t=duration) found on UAL aim_walk/run/sprint/crouch/death
+  const idleClip = polishFullBodyClip(pick('aim_idle', 'ready_idle', 'idle'), { hipDamp: 1.0 });
+  const refFootY = measureClipRefFootY(baseScene, idleClip);
+
+  const fullClips = {
+    idle: idleClip,
+    walk: groundClipToReference(
+      baseScene,
+      polishFullBodyClip(pick('aim_walk', 'walk'), { trimStart: 0.04, trimEnd: 0.04, seamlessLoop: true, hipDamp: 0.65 }),
+      refFootY
+    ),
+    run: groundClipToReference(
+      baseScene,
+      polishFullBodyClip(pick('aim_run', 'run'), { trimStart: 0.04, trimEnd: 0.04, seamlessLoop: true, hipDamp: 0.68 }),
+      refFootY
+    ),
+    sprint: groundClipToReference(
+      baseScene,
+      polishFullBodyClip(pick('aim_sprint', 'aim_run'), { trimStart: 0.04, trimEnd: 0.04, seamlessLoop: true, hipDamp: 0.70 }),
+      refFootY
+    ),
+    crouchIdle: groundClipToReference(
+      baseScene,
+      polishFullBodyClip(pick('aim_crouch_idle', 'ready_crouch_idle'), { trimStart: 0.08, trimEnd: 0.08, seamlessLoop: true, hipDamp: 0.88 }),
+      refFootY
+    ),
+    crouchWalk: groundClipToReference(
+      baseScene,
+      polishFullBodyClip(pick('aim_crouch_walk', 'ready_crouch_walk'), { trimStart: 0.08, trimEnd: 0.08, seamlessLoop: true, hipDamp: 0.76 }),
+      refFootY
+    )
   };
 
-  const upper = {
-    aim: splitClip(pick('aim_idle', 'idle'), true),
-    aimCrouch: splitClip(pick('aim_crouch_idle', 'aim_idle'), true),
-    reload: splitClip(pick('reload'), true),
-    throw: splitClip(pick('throw'), true)
+  // Split each unified grounded fullClip into Torso (Hips + Spine..Hands) and Locomotion Legs (LeftUpLeg..ToeBase)
+  // so jump/landing/strafe leg actions replace locomotion legs at 100% weight with ZERO dilution and ZERO waist split!
+  const torsoClips = {};
+  const locoLegClips = {};
+  for (const [k, fc] of Object.entries(fullClips)) {
+    const split = splitClipTorsoAndLegs(fc);
+    torsoClips[k] = split.torso;
+    locoLegClips[k] = split.legs;
+  }
+
+  // Leg-only overlays for 3-phase jump & 4-way lateral strafing (keeps upper body & Hips 100% stable!)
+  const legOverlays = {
+    // jump_start [0.16s .. 1.05s] captures takeoff push -> symmetric dual-knee airborne tuck -> descent extension!
+    jumpAir: extractLegOnlyClip(pick('jump_start', 'jump_loop'), 'jump_air_legs', 0.16, 1.05),
+    // jump_land [0.15s .. 0.95s] captures athletic knee-bend shock absorption back to standing!
+    jumpLand: extractLegOnlyClip(pick('jump_land'), 'jump_land_legs', 0.15, 0.95),
+    strafeL: extractLegOnlyClip(pickPrefix('mocap_walk_L'), 'strafe_l_legs'),
+    strafeR: extractLegOnlyClip(pickPrefix('mocap_walk_R'), 'strafe_r_legs'),
+    crouchStrafeL: extractLegOnlyClip(pickPrefix('mocap_crouch_L'), 'crouch_strafe_l_legs'),
+    crouchStrafeR: extractLegOnlyClip(pickPrefix('mocap_crouch_R'), 'crouch_strafe_r_legs')
   };
 
-  const death = pick('death');
+  const upperOverlays = {
+    reload: extractUpperActionClip(
+      polishFullBodyClip(pick('reload'), { trimStart: 0.035, trimEnd: 0.035, seamlessLoop: false, hipDamp: 0 }),
+      'reload_arms'
+    ),
+    throw: extractUpperActionClip(
+      polishFullBodyClip(pick('throw'), { trimStart: 0.035, trimEnd: 0.035, seamlessLoop: false, hipDamp: 0 }),
+      'throw_arms'
+    )
+  };
 
-  // Auto-calibrate exact ground contact during live idle pose so boots NEVER float or sink!
-  if (lower.idle) {
+  // Trim trailing t=2.400s upright snap frame from death so corpses stay flat on the floor when clamped!
+  const death = polishFullBodyClip(pick('death'), { trimStart: 0.035, trimEnd: 0.05, seamlessLoop: false, hipDamp: 0 });
+
+  // Calibrate exact ground sole contact during aim_idle so boots sit at y = 0.000m
+  if (fullClips.idle) {
     const probe = SkeletonUtils.clone(baseScene);
     probe.scale.setScalar(scale);
     probe.position.y = yOffset;
     const probeBones = findRigBones(probe);
     const probeMixer = new THREE.AnimationMixer(probe);
-    const act = probeMixer.clipAction(lower.idle);
-    act.play();
+    probeMixer.clipAction(fullClips.idle).play();
     probeMixer.update(0.2);
     probe.updateMatrixWorld(true);
     if (probeBones.lFoot && probeBones.rFoot) {
@@ -538,9 +792,7 @@ function buildTeamTemplate(team, baseScene, rawClips) {
   }
 
   baseScene.traverse((o) => {
-    if (o.isSkinnedMesh) {
-      o.computeBoundingSphere();
-    }
+    if (o.isSkinnedMesh) o.computeBoundingSphere();
   });
 
   return {
@@ -548,8 +800,11 @@ function buildTeamTemplate(team, baseScene, rawClips) {
     scene: baseScene,
     scale,
     yOffset,
-    lower,
-    upper,
+    fullClips,
+    torsoClips,
+    locoLegClips,
+    legOverlays,
+    upperOverlays,
     death
   };
 }
@@ -576,7 +831,6 @@ export function preloadCharacterModels() {
       characterTemplates.T = buildTeamTemplate('T', tGltf.scene, tGltf.animations);
       characterTemplates.CT = buildTeamTemplate('CT', ctGltf.scene, ctClips);
 
-      // Upgrade any already-spawned soldier roots immediately in place!
       for (const root of pendingSoldiers) {
         if (characterTemplates[root.userData.team]) {
           attachRiggedInstance(root, characterTemplates[root.userData.team]);
@@ -593,7 +847,6 @@ export function preloadCharacterModels() {
   return preloadPromise;
 }
 
-// Instantiate a cloned SkinnedMesh + AnimationMixer + bone sockets onto a soldier root Group
 function attachRiggedInstance(root, tpl) {
   const ud = root.userData;
   while (ud.visualHolder.children.length > 0) {
@@ -605,7 +858,6 @@ function attachRiggedInstance(root, tpl) {
   model.position.y = tpl.yOffset;
   model.rotation.y = Math.PI; // Mixamo faces +Z; game yaw 0 faces -Z
 
-  // Deduplicate cloned Skeleton instances across multi-part clothing SkinnedMeshes
   const skinByInverses = new Map();
   model.traverse((o) => {
     if (!o.isMesh) return;
@@ -627,7 +879,7 @@ function attachRiggedInstance(root, tpl) {
   ud.visualHolder.add(model);
   const bones = findRigBones(model);
 
-  // Subtle tactical team identification armbands on upper sleeves
+  // Team identification tactical armbands
   const bandMat = tpl.team === 'CT' ? sharedMats.ctBand : sharedMats.tBand;
   const bandRadius = 0.058 / tpl.scale;
   const bandHeight = 0.055 / tpl.scale;
@@ -642,29 +894,52 @@ function attachRiggedInstance(root, tpl) {
     armBone.add(band);
   }
 
-  // Build split-body AnimationMixer actions
   const mixer = new THREE.AnimationMixer(model);
-  const lowerActions = {};
-  for (const [key, clip] of Object.entries(tpl.lower)) {
+
+  // 1. Unified Torso (Hips + Spine..Hands) & Locomotion Leg actions from identical grounded fullClips
+  const torsoActions = {};
+  const locoLegActions = {};
+  const baseWeights = {};
+  for (const key of Object.keys(tpl.torsoClips)) {
+    const tClip = tpl.torsoClips[key];
+    const lClip = tpl.locoLegClips[key];
+    if (!tClip) continue;
+    const w = key === 'idle' ? 1 : 0;
+    const tAct = mixer.clipAction(tClip);
+    tAct.play();
+    tAct.setEffectiveWeight(w);
+    torsoActions[key] = tAct;
+
+    if (lClip) {
+      const lAct = mixer.clipAction(lClip);
+      lAct.play();
+      lAct.setEffectiveWeight(w);
+      locoLegActions[key] = lAct;
+    }
+    baseWeights[key] = w;
+  }
+
+  // 2. Leg-only athletic jump & lateral strafe actions
+  const legActions = {};
+  for (const [key, clip] of Object.entries(tpl.legOverlays)) {
     if (!clip) continue;
     const act = mixer.clipAction(clip);
     act.play();
-    act.setEffectiveWeight(key === 'idle' ? 1 : 0);
-    lowerActions[key] = act;
+    act.setEffectiveWeight(0);
+    if (key === 'jumpAir' || key === 'jumpLand') {
+      act.paused = true; // Driven deterministically by vertical velocity / landing phase!
+    }
+    legActions[key] = act;
   }
 
+  // 3. Upper-arms reload / throw actions
   const upperActions = {};
-  for (const [key, clip] of Object.entries(tpl.upper)) {
+  for (const [key, clip] of Object.entries(tpl.upperOverlays)) {
     if (!clip) continue;
     const act = mixer.clipAction(clip);
-    if (key === 'reload' || key === 'throw') {
-      act.setLoop(THREE.LoopOnce, 1);
-      act.clampWhenFinished = false;
-      act.setEffectiveWeight(0);
-    } else {
-      act.play();
-      act.setEffectiveWeight(key === 'aim' ? 1 : 0);
-    }
+    act.setLoop(THREE.LoopOnce, 1);
+    act.clampWhenFinished = false;
+    act.setEffectiveWeight(0);
     upperActions[key] = act;
   }
 
@@ -676,34 +951,45 @@ function attachRiggedInstance(root, tpl) {
     deathAction.setEffectiveWeight(0);
   }
 
+  // Bones whose quaternions receive post-mixer procedural aim-pitch / stabilization:
+  // MUST be snapshotted right after mixer.update() and restored right BEFORE the next mixer.update()
+  // so Three.js PropertyMixer dirty-checking NEVER accumulates rotations across frames!
+  const proceduralBones = [bones.spine, bones.spine1, bones.spine2, bones.neck, bones.head].filter(Boolean);
+
   ud.rigged = {
     tpl,
     model,
     bones,
     mixer,
-    lowerActions,
+    torsoActions,
+    locoLegActions,
+    baseWeights,
+    legActions,
     upperActions,
     deathAction,
-    lowerWeights: {
-      idle: 1,
-      walk: 0,
-      run: 0,
-      sprint: 0,
-      crouchIdle: 0,
-      crouchWalk: 0,
-      jump: 0
-    },
-    crouchBlend: 0,
+    proceduralBones,
+    cleanQuats: null,
+    baseYOffset: tpl.yOffset,
     isDead: false,
+    wasOnGround: true,
+    airTime: 0,
+    landTimer: 0,
+    landDuration: 0.34,
+    landStrength: 0,
+    jumpBlend: 0,
+    strafeWeights: { strafeL: 0, strafeR: 0, crouchStrafeL: 0, crouchStrafeR: 0 },
     lastHp: 100,
+    lastAmmo: null,
+    wasReloading: false,
     flinchTimer: 0,
+    recoilTimer: 0,
     smoothPitch: 0,
     smoothLean: 0
   };
 }
 
 // ============================================================================
-// 4. PUBLIC CHARACTER CREATION & 60 FPS REALISTIC POSE / ANIMATION STEPPER
+// 4. PUBLIC CHARACTER CREATION & NATURAL ZERO-WOBBLE 60 FPS POSE STEPPER
 // ============================================================================
 export function createSoldierMesh(team = 'CT') {
   preloadCharacterModels();
@@ -712,12 +998,10 @@ export function createSoldierMesh(team = 'CT') {
   const visualHolder = new THREE.Group();
   root.add(visualHolder);
 
-  // Held 3D weapon mount in character-local space (tracks animated RightHand & LeftHand bones!)
   const weaponMount = new THREE.Group();
   weaponMount.position.set(0.14, 1.32, -0.18);
   root.add(weaponMount);
 
-  // C4 Explosive Pack on Terrorist carrier's back (tracks animated Spine2 torso bone!)
   const c4Holder = new THREE.Group();
   const c4Pack = box(0.19, 0.25, 0.10, sharedMats.c4Body, 0, 0, 0);
   const c4PackLed = box(0.032, 0.032, 0.02, sharedMats.c4Led, 0.05, 0.07, 0.055);
@@ -742,7 +1026,6 @@ export function createSoldierMesh(team = 'CT') {
   if (characterTemplates[team]) {
     attachRiggedInstance(root, characterTemplates[team]);
   } else {
-    // Brief smooth capsule silhouette while GLBs decode (<150ms on first page load)
     const tempMat = team === 'CT' ? sharedMats.sleeveCt : sharedMats.sleeveT;
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.95, 6, 12), tempMat);
     body.position.y = 0.85;
@@ -771,9 +1054,22 @@ export function setSoldierWeapon(soldierMesh, weaponId) {
 
 const _tmpWorldA = new THREE.Vector3();
 const _tmpWorldB = new THREE.Vector3();
-const _tmpQ = new THREE.Quaternion();
-const _axisX = new THREE.Vector3(1, 0, 0);
-const _axisZ = new THREE.Vector3(0, 0, 1);
+const _worldRight = new THREE.Vector3();
+const _worldFwd = new THREE.Vector3();
+const _parentWorldQ = new THREE.Quaternion();
+const _boneWorldQ = new THREE.Quaternion();
+const _deltaWorldQ = new THREE.Quaternion();
+const _stabilizeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+// Rotate `bone` around a world-space axis (`worldAxis`) by `angleRad` cleanly without coupling into twist!
+function rotateBoneAroundWorldAxis(bone, worldAxis, angleRad) {
+  if (!bone || !bone.parent || Math.abs(angleRad) < 1e-5) return;
+  bone.parent.getWorldQuaternion(_parentWorldQ);
+  bone.getWorldQuaternion(_boneWorldQ);
+  _deltaWorldQ.setFromAxisAngle(worldAxis, angleRad);
+  _boneWorldQ.premultiply(_deltaWorldQ);
+  bone.quaternion.copy(_parentWorldQ.invert().multiply(_boneWorldQ));
+}
 
 export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg) {
   const ud = soldierMesh.userData;
@@ -782,8 +1078,10 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg) {
     : (ud.lastPoseTime !== null ? Math.min(0.05, Math.max(0.001, timeSec - ud.lastPoseTime)) : 1 / 60);
   ud.lastPoseTime = timeSec;
 
+  const prevY = soldierMesh.position.y;
   soldierMesh.position.set(ch.x, ch.y, ch.z);
-  soldierMesh.rotation.y = ch.yaw || 0;
+  const yaw = ch.yaw || 0;
+  soldierMesh.rotation.y = yaw;
 
   setSoldierWeapon(soldierMesh, ch.activeWeapon || 'knife');
 
@@ -799,12 +1097,24 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg) {
     return;
   }
 
-  // 1. DEATH & RESPAWN STATE TRANSITIONS (Motion-Captured Death Collapse!)
+  // CRITICAL: Restore un-perturbed mixer quaternions BEFORE mixer.update(dt) so Three.js PropertyMixer
+  // dirty-checking never skips constant tracks and never accumulates procedural rotations!
+  if (rig.cleanQuats) {
+    for (let i = 0; i < rig.proceduralBones.length; i++) {
+      rig.proceduralBones[i].quaternion.copy(rig.cleanQuats[i]);
+    }
+  }
+
+  // 1. DEATH & RESPAWN STATE TRANSITIONS
   const deadNow = !ch.alive || ch.hp <= 0;
   if (deadNow) {
     if (!rig.isDead) {
       rig.isDead = true;
-      for (const act of Object.values(rig.lowerActions)) act.setEffectiveWeight(0);
+      rig.cleanQuats = null;
+      rig.model.position.y = rig.baseYOffset;
+      for (const act of Object.values(rig.torsoActions)) act.setEffectiveWeight(0);
+      for (const act of Object.values(rig.locoLegActions)) act.setEffectiveWeight(0);
+      for (const act of Object.values(rig.legActions)) act.setEffectiveWeight(0);
       for (const act of Object.values(rig.upperActions)) act.setEffectiveWeight(0);
       if (rig.deathAction) {
         rig.deathAction.reset();
@@ -813,51 +1123,85 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg) {
       }
     }
     rig.mixer.update(dt);
-    // Drop weapon beside fallen soldier on ground
     ud.weaponMount.visible = true;
     ud.weaponMount.position.set(0.28, 0.06, -0.15);
     ud.weaponMount.rotation.set(0, 0.4, Math.PI * 0.5);
     return;
   } else if (rig.isDead) {
-    // Respawned for new round: restore live combat actions cleanly!
     rig.isDead = false;
     rig.lastHp = ch.hp;
+    rig.landTimer = 0;
+    rig.jumpBlend = 0;
+    rig.cleanQuats = null;
     if (rig.deathAction) {
       rig.deathAction.stop();
       rig.deathAction.setEffectiveWeight(0);
     }
-    for (const [k, w] of Object.entries(rig.lowerWeights)) {
-      rig.lowerWeights[k] = k === 'idle' ? 1 : 0;
-      rig.lowerActions[k]?.setEffectiveWeight(rig.lowerWeights[k]);
+    for (const k of Object.keys(rig.baseWeights)) {
+      const w = k === 'idle' ? 1 : 0;
+      rig.baseWeights[k] = w;
+      rig.torsoActions[k]?.setEffectiveWeight(w);
+      rig.locoLegActions[k]?.setEffectiveWeight(w);
     }
-    rig.upperActions.aim?.setEffectiveWeight(1);
-    rig.upperActions.aimCrouch?.setEffectiveWeight(0);
+    for (const act of Object.values(rig.legActions)) act.setEffectiveWeight(0);
   }
 
   ud.weaponMount.visible = true;
 
-  // Detect hit flinch when HP drops
+  // Detect hit flinch, firing recoil & reload animation triggers
   if (ch.hp < rig.lastHp) {
-    rig.flinchTimer = 0.24;
+    rig.flinchTimer = 0.22;
   }
   rig.lastHp = ch.hp;
-  if (rig.flinchTimer > 0) {
-    rig.flinchTimer = Math.max(0, rig.flinchTimer - dt);
-  }
 
-  // 2. LOWER-BODY LOCOMOTION BLENDING (Idle / Walk / Run / Sprint / Crouch / Jump)
+  const curWepAmmo = ch.ammo ? ch.ammo[ch.activeWeapon] : undefined;
+  if (curWepAmmo !== undefined && rig.lastAmmo !== null && curWepAmmo < rig.lastAmmo) {
+    rig.recoilTimer = 0.11;
+  }
+  if (curWepAmmo !== undefined) rig.lastAmmo = curWepAmmo;
+
+  const reloadingNow = Boolean(ch.reloadUntil && ch.reloadUntil > performance.now());
+  if (reloadingNow && !rig.wasReloading && rig.upperActions.reload) {
+    rig.upperActions.reload.reset();
+    rig.upperActions.reload.setEffectiveWeight(0.92);
+    rig.upperActions.reload.play();
+  } else if (!reloadingNow && rig.wasReloading && rig.upperActions.reload) {
+    rig.upperActions.reload.fadeOut(0.15);
+  }
+  rig.wasReloading = reloadingNow;
+
+  if (rig.flinchTimer > 0) rig.flinchTimer = Math.max(0, rig.flinchTimer - dt);
+  if (rig.recoilTimer > 0) rig.recoilTimer = Math.max(0, rig.recoilTimer - dt);
+
+  // 2. DETECT AIRBORNE / JUMP & LANDING SHOCK-ABSORPTION PHASES
   const vx = ch.vx || 0;
   const vz = ch.vz || 0;
+  const vy = ch.vy !== undefined ? ch.vy : ((ch.y - prevY) / Math.max(0.005, dt));
   const speed = Math.hypot(vx, vz);
-  const onGround = ch.onGround !== false;
+  const onGround = ch.onGround !== undefined ? Boolean(ch.onGround) : (Math.abs(vy) < 0.75);
   const crouching = Boolean(ch.isCrouching);
 
-  // Project world velocity onto character forward (-sin(yaw), -cos(yaw)) & right (cos(yaw), -sin(yaw))
-  const sinY = Math.sin(ch.yaw || 0);
-  const cosY = Math.cos(ch.yaw || 0);
+  if (!onGround) {
+    rig.airTime += dt;
+    rig.landTimer = 0;
+  } else {
+    if (!rig.wasOnGround && rig.airTime > 0.08) {
+      rig.landStrength = Math.min(1.0, 0.48 + rig.airTime * 0.9);
+      rig.landTimer = rig.landDuration;
+    }
+    rig.airTime = 0;
+    if (rig.landTimer > 0) {
+      rig.landTimer = Math.max(0, rig.landTimer - dt);
+    }
+  }
+  rig.wasOnGround = onGround;
+
+  // 3. UNIFIED TORSO (Hips + Spine..Hands) & UNDILUTED LEG CHANNEL BLENDING
+  const sinY = Math.sin(yaw);
+  const cosY = Math.cos(yaw);
   const fwdVel = vx * (-sinY) + vz * (-cosY);
   const rightVel = vx * cosY + vz * (-sinY);
-  const dirSign = fwdVel < -0.35 ? -1 : 1; // Natural reverse gait when backpedaling!
+  const dirSign = fwdVel < -0.25 ? -1 : 1;
 
   const targets = {
     idle: 0,
@@ -865,101 +1209,204 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg) {
     run: 0,
     sprint: 0,
     crouchIdle: 0,
-    crouchWalk: 0,
-    jump: 0
+    crouchWalk: 0
   };
 
   if (!onGround) {
-    targets.jump = 1;
+    if (crouching) targets.crouchIdle = 1;
+    else targets.idle = 1;
   } else if (crouching) {
-    if (speed < 0.25) {
+    if (speed < 0.22) {
       targets.crouchIdle = 1;
     } else {
-      const t = Math.min(1, speed / 2.1);
+      const t = Math.min(1, (speed - 0.22) / 1.85);
       targets.crouchIdle = 1 - t;
       targets.crouchWalk = t;
     }
   } else if (speed < 0.22) {
     targets.idle = 1;
-  } else if (speed < 2.6) {
-    const t = (speed - 0.22) / (2.6 - 0.22);
+  } else if (speed < 2.65) {
+    const t = (speed - 0.22) / (2.65 - 0.22);
     targets.idle = 1 - t;
     targets.walk = t;
-  } else if (speed < 5.2) {
-    const t = (speed - 2.6) / (5.2 - 2.6);
+  } else if (speed < 5.15) {
+    const t = (speed - 2.65) / (5.15 - 2.65);
     targets.walk = 1 - t;
     targets.run = t;
   } else {
-    const t = Math.min(1, (speed - 5.2) / 1.4);
+    const t = Math.min(1, (speed - 5.15) / 1.35);
     targets.run = 1 - t;
     targets.sprint = t;
   }
 
-  const blendRate = Math.min(1, dt * 11);
-  let weightSum = 0;
+  const blendRate = Math.min(1, dt * 12);
+  let baseSum = 0;
   for (const key of Object.keys(targets)) {
-    rig.lowerWeights[key] += (targets[key] - rig.lowerWeights[key]) * blendRate;
-    if (rig.lowerWeights[key] < 0.002) rig.lowerWeights[key] = 0;
-    weightSum += rig.lowerWeights[key];
+    if (!rig.torsoActions[key]) continue;
+    rig.baseWeights[key] += (targets[key] - rig.baseWeights[key]) * blendRate;
+    if (rig.baseWeights[key] < 0.002) rig.baseWeights[key] = 0;
+    baseSum += rig.baseWeights[key];
   }
-  if (weightSum > 0.0001) {
-    for (const [key, act] of Object.entries(rig.lowerActions)) {
-      act.setEffectiveWeight(rig.lowerWeights[key] / weightSum);
+
+  // Speed-matched stride timeScales synced across torso & locomotion leg actions
+  const walkRate = dirSign * Math.max(0.55, speed / 1.85);
+  const runRate = dirSign * Math.max(0.72, speed / 4.20);
+  const sprintRate = dirSign * Math.max(0.85, speed / 5.75);
+  const crouchRate = dirSign * Math.max(0.58, speed / 1.55);
+  if (rig.torsoActions.walk) rig.torsoActions.walk.timeScale = walkRate;
+  if (rig.locoLegActions.walk) rig.locoLegActions.walk.timeScale = walkRate;
+  if (rig.torsoActions.run) rig.torsoActions.run.timeScale = runRate;
+  if (rig.locoLegActions.run) rig.locoLegActions.run.timeScale = runRate;
+  if (rig.torsoActions.sprint) rig.torsoActions.sprint.timeScale = sprintRate;
+  if (rig.locoLegActions.sprint) rig.locoLegActions.sprint.timeScale = sprintRate;
+  if (rig.torsoActions.crouchWalk) rig.torsoActions.crouchWalk.timeScale = crouchRate;
+  if (rig.locoLegActions.crouchWalk) rig.locoLegActions.crouchWalk.timeScale = crouchRate;
+
+  // 4. ATHLETIC 3-PHASE JUMP & 4-WAY LATERAL STRAFE (100% UNDILUTED LEG WEIGHTS summing to 1.0!)
+  //    a) Airborne Jump Pose: map vy (+7.45 takeoff -> 0 apex dual-knee tuck -> -7.5 descent reach)
+  const wantAir = !onGround ? 1 : 0;
+  rig.jumpBlend += (wantAir - rig.jumpBlend) * Math.min(1, dt * 18);
+  const airW = rig.jumpBlend > 0.005 ? rig.jumpBlend : 0;
+
+  if (rig.legActions.jumpAir) {
+    const dur = rig.legActions.jumpAir.getClip().duration;
+    // t=0.17s in jumpAir (phase ~0.19) is peak symmetric dual-knee tuck (LFoot=0.77m, RFoot=0.64m)!
+    const normVy = Math.max(-1, Math.min(1, vy / 7.45));
+    const jumpPhase = normVy >= 0
+      ? 0.20 * (1 - normVy)
+      : 0.20 + 0.76 * (-normVy);
+    rig.legActions.jumpAir.time = Math.max(0, Math.min(dur - 0.01, jumpPhase * dur));
+    rig.legActions.jumpAir.setEffectiveWeight(airW);
+  }
+
+  //    b) Landing Compression Squat: bend knees deeply & compress pelvis smoothly on touchdown!
+  const remGround = Math.max(0, 1 - airW);
+  let landW = 0;
+  let landDipY = 0;
+  if (rig.legActions.jumpLand) {
+    if (rig.landTimer > 0 && onGround) {
+      const progress = 1 - (rig.landTimer / rig.landDuration); // 0 -> 1
+      const dur = rig.legActions.jumpLand.getClip().duration;
+      rig.legActions.jumpLand.time = progress * (dur - 0.02);
+      const env = Math.sin(progress * Math.PI) * rig.landStrength;
+      landW = remGround * (env * 0.90);
+      rig.legActions.jumpLand.setEffectiveWeight(landW);
+      // Match pelvis squat downward to deep knee flexion so boots stay planted cleanly on the floor
+      landDipY = -0.24 * landW;
+    } else {
+      rig.legActions.jumpLand.setEffectiveWeight(0);
+    }
+  }
+  rig.model.position.y = rig.baseYOffset + landDipY;
+
+  //    c) Lateral Strafe Sidestep Footwork when moving predominantly left or right on ground
+  const remAfterLand = Math.max(0, remGround - landW);
+  const lateralRatio = (onGround && speed > 0.45)
+    ? Math.max(0, (Math.abs(rightVel) - Math.abs(fwdVel) * 0.75) / Math.max(0.5, speed))
+    : 0;
+  const strafeTargets = {
+    strafeL: (!crouching && rightVel < -0.35) ? Math.min(0.92, lateralRatio * 1.05) : 0,
+    strafeR: (!crouching && rightVel > 0.35) ? Math.min(0.92, lateralRatio * 1.05) : 0,
+    crouchStrafeL: (crouching && rightVel < -0.25) ? Math.min(0.92, lateralRatio * 1.05) : 0,
+    crouchStrafeR: (crouching && rightVel > 0.25) ? Math.min(0.92, lateralRatio * 1.05) : 0
+  };
+  let rawStrafeSum = 0;
+  for (const [k, targetW] of Object.entries(strafeTargets)) {
+    rig.strafeWeights[k] += (targetW - rig.strafeWeights[k]) * Math.min(1, dt * 12);
+    if (rig.strafeWeights[k] < 0.005) rig.strafeWeights[k] = 0;
+    rawStrafeSum += rig.strafeWeights[k];
+  }
+  const strafeCap = rawStrafeSum > 0.92 ? (0.92 / rawStrafeSum) : 1.0;
+  let usedStrafeW = 0;
+  for (const [k, w] of Object.entries(rig.strafeWeights)) {
+    const effW = remAfterLand * w * strafeCap;
+    usedStrafeW += effW;
+    const act = rig.legActions[k];
+    if (act) {
+      act.setEffectiveWeight(effW);
+      act.timeScale = Math.max(0.65, Math.abs(rightVel) / 2.2);
     }
   }
 
-  // Match stride cadence to actual ground speed so boots stay locked to floor tiles without sliding!
-  if (rig.lowerActions.walk) rig.lowerActions.walk.timeScale = dirSign * Math.max(0.55, speed / 1.85);
-  if (rig.lowerActions.run) rig.lowerActions.run.timeScale = dirSign * Math.max(0.70, speed / 4.25);
-  if (rig.lowerActions.sprint) rig.lowerActions.sprint.timeScale = dirSign * Math.max(0.85, speed / 5.75);
-  if (rig.lowerActions.crouchWalk) rig.lowerActions.crouchWalk.timeScale = dirSign * Math.max(0.55, speed / 1.55);
+  //    d) Apply unified Torso weights (sum = 1.0) & remaining Locomotion Leg weights (sum = locoLegScale)
+  const locoLegScale = Math.max(0, remAfterLand - usedStrafeW);
+  if (baseSum > 0.0001) {
+    for (const key of Object.keys(targets)) {
+      const normW = rig.baseWeights[key] / baseSum;
+      rig.torsoActions[key]?.setEffectiveWeight(normW);
+      rig.locoLegActions[key]?.setEffectiveWeight(normW * locoLegScale);
+    }
+  }
 
-  // 3. UPPER-BODY AIMING & CROUCH BLEND
-  const targetCrouch = crouching ? 1 : 0;
-  rig.crouchBlend += (targetCrouch - rig.crouchBlend) * Math.min(1, dt * 12);
-  rig.upperActions.aim?.setEffectiveWeight(1 - rig.crouchBlend);
-  rig.upperActions.aimCrouch?.setEffectiveWeight(rig.crouchBlend);
-
-  // Advance skeletal AnimationMixer
+  // Advance AnimationMixer cleanly
   rig.mixer.update(dt);
 
-  // 4. PROCEDURAL SPINE AIM-PITCH, STRAFE LEAN & HIT FLINCH (Layered post-mixer!)
-  const clampedPitch = Math.max(-0.95, Math.min(0.95, ch.pitch || 0));
-  rig.smoothPitch += (clampedPitch - rig.smoothPitch) * Math.min(1, dt * 15);
-  const targetLean = Math.max(-0.14, Math.min(0.14, -rightVel * 0.024));
-  rig.smoothLean += (targetLean - rig.smoothLean) * Math.min(1, dt * 10);
-
-  const flinchKick = rig.flinchTimer > 0 ? Math.sin((rig.flinchTimer / 0.24) * Math.PI) * 0.22 : 0;
-  // Note: model has rotation.y = Math.PI inside root, so +X bone pitch tilts torso DOWN; -pitch tilts UP toward +ch.pitch!
-  const spinePitch = -(rig.smoothPitch * 0.34) - flinchKick;
-
-  for (const spBone of [rig.bones.spine1, rig.bones.spine2]) {
-    if (spBone) {
-      _tmpQ.setFromAxisAngle(_axisX, spinePitch);
-      spBone.quaternion.multiply(_tmpQ);
-      if (Math.abs(rig.smoothLean) > 0.001) {
-        _tmpQ.setFromAxisAngle(_axisZ, rig.smoothLean * 0.5);
-        spBone.quaternion.multiply(_tmpQ);
-      }
+  // Snapshot clean un-perturbed mixer output quaternions IMMEDIATELY after mixer.update(dt)!
+  if (!rig.cleanQuats) {
+    rig.cleanQuats = rig.proceduralBones.map((b) => b.quaternion.clone());
+  } else {
+    for (let i = 0; i < rig.proceduralBones.length; i++) {
+      rig.cleanQuats[i].copy(rig.proceduralBones[i].quaternion);
     }
   }
-  if (rig.bones.head) {
-    _tmpQ.setFromAxisAngle(_axisX, -(rig.smoothPitch * 0.30) + flinchKick * 0.5);
-    rig.bones.head.quaternion.multiply(_tmpQ);
-  }
 
-  // Propagate updated bone matrices so RightHand, LeftHand & Spine2 reflect the exact live pose
+  // 5. WAIST ROLL STABILIZATION + WORLD-SPACE VERTICAL AIM PITCH (ZERO WAIST WOBBLE!)
   soldierMesh.updateMatrixWorld(true);
 
-  // 5. LOCK 3D HELD WEAPON TO ANIMATED RIGHT PALM & FOREHAND AIM LINE
+  // Cancel any residual lateral hip-roll tilt on lower Spine so upper torso stays upright and planted
+  if (rig.bones.spine && rig.bones.spine.parent) {
+    rig.bones.spine.getWorldQuaternion(_boneWorldQ);
+    _stabilizeEuler.setFromQuaternion(_boneWorldQ, 'YXZ');
+    // Dampen sideways roll (Z) on lower spine by 65%
+    if (Math.abs(_stabilizeEuler.z) > 0.002) {
+      _stabilizeEuler.z *= 0.35;
+      _boneWorldQ.setFromEuler(_stabilizeEuler);
+      rig.bones.spine.parent.getWorldQuaternion(_parentWorldQ);
+      rig.bones.spine.quaternion.copy(_parentWorldQ.invert().multiply(_boneWorldQ));
+    }
+  }
+
+  // True world-space horizontal Right & Forward axes of the soldier
+  _worldRight.set(cosY, 0, -sinY);
+  _worldFwd.set(-sinY, 0, -cosY);
+
+  const clampedPitch = Math.max(-0.92, Math.min(0.92, ch.pitch || 0));
+  rig.smoothPitch += (clampedPitch - rig.smoothPitch) * Math.min(1, dt * 15);
+  const targetLean = onGround ? Math.max(-0.08, Math.min(0.08, -rightVel * 0.014)) : 0;
+  rig.smoothLean += (targetLean - rig.smoothLean) * Math.min(1, dt * 10);
+
+  const flinchPitch = rig.flinchTimer > 0 ? Math.sin((rig.flinchTimer / 0.22) * Math.PI) * 0.16 : 0;
+  const recoilPitch = rig.recoilTimer > 0 ? Math.sin((rig.recoilTimer / 0.11) * Math.PI) * 0.09 : 0;
+  const totalPitch = rig.smoothPitch + recoilPitch - flinchPitch;
+
+  // Pitch around _worldRight tilts the -Z-facing soldier straight UP when totalPitch > 0, straight DOWN when < 0!
+  if (rig.bones.spine1) {
+    rotateBoneAroundWorldAxis(rig.bones.spine1, _worldRight, totalPitch * 0.34);
+    rotateBoneAroundWorldAxis(rig.bones.spine1, _worldFwd, rig.smoothLean * 0.5);
+    rig.bones.spine1.updateMatrixWorld(true);
+  }
+  if (rig.bones.spine2) {
+    rotateBoneAroundWorldAxis(rig.bones.spine2, _worldRight, totalPitch * 0.36);
+    rotateBoneAroundWorldAxis(rig.bones.spine2, _worldFwd, rig.smoothLean * 0.5);
+    rig.bones.spine2.updateMatrixWorld(true);
+  }
+  if (rig.bones.head) {
+    rotateBoneAroundWorldAxis(rig.bones.head, _worldRight, totalPitch * 0.30);
+    rig.bones.head.updateMatrixWorld(true);
+  }
+
+  soldierMesh.updateMatrixWorld(true);
+
+  // 6. LOCK 3D HELD WEAPON TO ANIMATED RIGHT PALM & LEFT SUPPORT HAND
   if (rig.bones.rHand) {
     rig.bones.rHand.getWorldPosition(_tmpWorldA);
     soldierMesh.worldToLocal(_tmpWorldA);
 
-    ud.weaponMount.position.set(_tmpWorldA.x, _tmpWorldA.y + 0.025, _tmpWorldA.z - 0.03);
+    const recoilBack = rig.recoilTimer > 0 ? Math.sin((rig.recoilTimer / 0.11) * Math.PI) * 0.035 : 0;
+    ud.weaponMount.position.set(_tmpWorldA.x, _tmpWorldA.y + 0.024, _tmpWorldA.z - 0.03 + recoilBack);
 
     let aimYaw = 0;
-    let aimPitch = rig.smoothPitch;
+    const aimPitch = totalPitch;
 
     if (ud.twoHandedWeapon && rig.bones.lHand) {
       rig.bones.lHand.getWorldPosition(_tmpWorldB);
@@ -968,18 +1415,17 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg) {
       const dz = _tmpWorldB.z - _tmpWorldA.z;
       if (Math.hypot(dx, dz) > 0.04) {
         const handYaw = Math.atan2(-dx, -dz);
-        // Blend subtle two-hand grip angle with forward aim so gun never swings wildly sideways
-        aimYaw = Math.max(-0.32, Math.min(0.32, handYaw * 0.42));
+        aimYaw = Math.max(-0.26, Math.min(0.26, handYaw * 0.38));
       }
     }
     ud.weaponMount.rotation.set(aimPitch, aimYaw, 0, 'YXZ');
   }
 
-  // 6. LOCK TERRORIST C4 BACKPACK TO ANIMATED SPINE2 UPPER BACK
+  // 7. LOCK TERRORIST C4 BACKPACK TO ANIMATED SPINE2 UPPER BACK
   if (hasC4 && rig.bones.spine2) {
     rig.bones.spine2.getWorldPosition(_tmpWorldA);
     soldierMesh.worldToLocal(_tmpWorldA);
     ud.c4Holder.position.set(_tmpWorldA.x, _tmpWorldA.y + 0.02, _tmpWorldA.z + 0.17);
-    ud.c4Holder.rotation.x = -rig.smoothPitch * 0.5;
+    ud.c4Holder.rotation.x = -rig.smoothPitch * 0.55;
   }
 }

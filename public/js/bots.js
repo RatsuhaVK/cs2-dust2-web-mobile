@@ -399,16 +399,19 @@ export function computeBotInput(bot, ctx, nowMs, dt) {
     bot.yaw += Math.max(-maxStep, Math.min(maxStep, yawDelta));
     bot.pitch += (targetPitch - bot.pitch) * Math.min(1, diff.turnSpeed * dt);
 
-    // Combat movement (strafe / counter-strafe)
+    // Combat movement (strafe / counter-strafe / tactical crouch-peek)
     if (diff.strafeCombat) {
       if (nowMs > ai.nextStrafeFlip) {
         ai.strafeDir = Math.random() > 0.5 ? 1 : -1;
         ai.nextStrafeFlip = nowMs + 550 + Math.random() * 650;
+        if (visibleDist > 14 && diff.id >= 2 && Math.random() < 0.38) {
+          ai.crouchUntil = nowMs + 650 + Math.random() * 550;
+        }
       }
       out.strafe = visibleDist > 7 ? ai.strafeDir * 0.75 : ai.strafeDir;
-      if (visibleDist > 26 && diff.id >= 3) {
+      if ((ai.crouchUntil && nowMs < ai.crouchUntil) || (visibleDist > 26 && diff.id >= 3)) {
         out.crouch = true;
-        out.strafe = 0; // Counter-strafe crouch peek!
+        out.strafe *= 0.45; // Controlled crouch-peek / crouch-strafe!
       }
     }
 
