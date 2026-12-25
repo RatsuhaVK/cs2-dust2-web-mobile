@@ -121,6 +121,20 @@ const sharedMats = {
     emissiveIntensity: 0.24,
     roughness: 0.65
   }),
+  olivePoly: new THREE.MeshStandardMaterial({ color: 0x4b5742, roughness: 0.62, metalness: 0.08 }),
+  tanPoly: new THREE.MeshStandardMaterial({ color: 0x7d6b52, roughness: 0.64, metalness: 0.06 }),
+  amberMag: new THREE.MeshStandardMaterial({ color: 0xb87a28, roughness: 0.35, metalness: 0.12, transparent: true, opacity: 0.82 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xd4a838, roughness: 0.32, metalness: 0.62 }),
+  shieldBody: new THREE.MeshStandardMaterial({ color: 0x1b2432, roughness: 0.48, metalness: 0.38 }),
+  shieldGlass: new THREE.MeshStandardMaterial({
+    color: 0x8ad8ff,
+    roughness: 0.15,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.32,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  }),
   muzzleFlash: new THREE.MeshBasicMaterial({
     color: 0xffd24c,
     transparent: true,
@@ -145,26 +159,40 @@ function cyl(rt, rb, h, mat, x = 0, y = 0, z = 0, rotX = Math.PI / 2, segs = 14)
 }
 
 // ============================================================================
-// 2. 3D WEAPON BUILDER (FIRST-PERSON VIEWMODELS & THIRD-PERSON HAND PROPS)
+// 2. 3D WEAPON BUILDER (COMPLETE CS 1.6 FIRST-PERSON & THIRD-PERSON ARSENAL)
 // ============================================================================
 export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
   const g = new THREE.Group();
   const sleeve = team === 'T' ? sharedMats.sleeveT : sharedMats.sleeveCt;
 
   if (isFirstPerson) {
-    const rightForearm = cyl(0.036, 0.042, 0.24, sleeve, 0.035, -0.10, 0.23, Math.PI / 2 + 0.18, 12);
-    const rightGlove = box(0.064, 0.064, 0.13, sharedMats.glove, 0.03, -0.08, 0.07, 0.18);
-    const leftForearm = cyl(0.034, 0.040, 0.25, sleeve, -0.075, -0.095, 0.05, Math.PI / 2 + 0.14, 12);
-    leftForearm.rotation.y = 0.26;
-    const leftGlove = box(0.060, 0.060, 0.14, sharedMats.glove, -0.04, -0.072, -0.11, 0.14);
-    leftGlove.rotation.y = 0.26;
-    g.add(rightForearm, rightGlove, leftForearm, leftGlove);
+    if (weaponId === 'elite') {
+      // Symmetrical dual-wield arms for .40 Dual Elites!
+      const rArm = cyl(0.035, 0.041, 0.24, sleeve, 0.07, -0.10, 0.22, Math.PI / 2 + 0.16, 12);
+      const rGlove = box(0.062, 0.062, 0.13, sharedMats.glove, 0.07, -0.078, 0.06, 0.16);
+      const lArm = cyl(0.035, 0.041, 0.24, sleeve, -0.26, -0.10, 0.22, Math.PI / 2 + 0.16, 12);
+      const lGlove = box(0.062, 0.062, 0.13, sharedMats.glove, -0.26, -0.078, 0.06, 0.16);
+      g.add(rArm, rGlove, lArm, lGlove);
+    } else if (weaponId === 'shield') {
+      const lArm = cyl(0.038, 0.044, 0.26, sleeve, -0.18, -0.08, 0.12, Math.PI / 2 + 0.1, 12);
+      const lGlove = box(0.068, 0.068, 0.14, sharedMats.glove, -0.18, -0.06, -0.04, 0.1);
+      g.add(lArm, lGlove);
+    } else {
+      const rightForearm = cyl(0.036, 0.042, 0.24, sleeve, 0.035, -0.10, 0.23, Math.PI / 2 + 0.18, 12);
+      const rightGlove = box(0.064, 0.064, 0.13, sharedMats.glove, 0.03, -0.08, 0.07, 0.18);
+      const leftForearm = cyl(0.034, 0.040, 0.25, sleeve, -0.075, -0.095, 0.05, Math.PI / 2 + 0.14, 12);
+      leftForearm.rotation.y = 0.26;
+      const leftGlove = box(0.060, 0.060, 0.14, sharedMats.glove, -0.04, -0.072, -0.11, 0.14);
+      leftGlove.rotation.y = 0.26;
+      g.add(rightForearm, rightGlove, leftForearm, leftGlove);
+    }
   }
 
   let muzzleZ = -0.55;
   let twoHanded = false;
 
   switch (weaponId) {
+    // --- ASSAULT RIFLES ---
     case 'ak47': {
       twoHanded = true;
       g.add(box(0.052, 0.076, 0.34, sharedMats.gunMetal, 0, 0, -0.08));
@@ -176,6 +204,34 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
       g.add(box(0.038, 0.185, 0.066, sharedMats.darkSteel, 0, -0.122, -0.16, 0.35));
       g.add(box(0.036, 0.11, 0.045, sharedMats.akWood, 0, -0.08, 0.03, -0.24));
       muzzleZ = -0.76;
+      break;
+    }
+    case 'galil': {
+      twoHanded = true;
+      g.add(box(0.052, 0.074, 0.33, sharedMats.gunMetal, 0, 0, -0.08));
+      g.add(box(0.052, 0.066, 0.23, sharedMats.darkSteel, 0, -0.002, -0.35));
+      // Skeleton tubular folding stock
+      g.add(cyl(0.009, 0.009, 0.22, sharedMats.darkSteel, 0, 0.015, 0.19));
+      g.add(cyl(0.009, 0.009, 0.22, sharedMats.darkSteel, 0, -0.032, 0.19));
+      g.add(box(0.036, 0.092, 0.024, sharedMats.darkSteel, 0, -0.01, 0.30));
+      g.add(cyl(0.012, 0.013, 0.30, sharedMats.gunMetal, 0, 0.012, -0.60));
+      g.add(box(0.038, 0.20, 0.064, sharedMats.darkSteel, 0, -0.13, -0.16, 0.30));
+      g.add(box(0.035, 0.11, 0.044, sharedMats.darkSteel, 0, -0.08, 0.03, -0.22));
+      muzzleZ = -0.77;
+      break;
+    }
+    case 'famas': {
+      twoHanded = true;
+      // Iconic French bullpup carry-handle arch & rear mag
+      g.add(box(0.054, 0.085, 0.48, sharedMats.darkSteel, 0, -0.004, -0.05));
+      // Elevated full-length carry handle rail
+      g.add(box(0.034, 0.024, 0.36, sharedMats.gunMetal, 0, 0.074, -0.08));
+      g.add(box(0.034, 0.045, 0.04, sharedMats.darkSteel, 0, 0.050, -0.24));
+      g.add(box(0.034, 0.045, 0.04, sharedMats.darkSteel, 0, 0.050, 0.08));
+      g.add(cyl(0.012, 0.013, 0.22, sharedMats.gunMetal, 0, 0.010, -0.39));
+      g.add(box(0.036, 0.16, 0.060, sharedMats.gunMetal, 0, -0.11, 0.13, 0.08)); // Bullpup rear magazine
+      g.add(box(0.036, 0.11, 0.045, sharedMats.darkSteel, 0, -0.08, -0.03, -0.20));
+      muzzleZ = -0.52;
       break;
     }
     case 'm4a1s': {
@@ -190,31 +246,182 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
       muzzleZ = -0.85;
       break;
     }
-    case 'awp':
-    case 'ssg08': {
+    case 'sg552': {
       twoHanded = true;
-      const stockMat = weaponId === 'awp' ? sharedMats.awpGreen : sharedMats.darkSteel;
-      g.add(box(0.058, 0.086, 0.56, stockMat, 0, -0.015, -0.08));
-      g.add(box(0.050, 0.10, 0.24, stockMat, 0, -0.025, 0.28));
-      g.add(cyl(0.015, 0.018, 0.56, sharedMats.gunMetal, 0, 0.022, -0.62));
-      g.add(box(0.038, 0.036, 0.056, sharedMats.darkSteel, 0, 0.022, -0.90));
-      g.add(cyl(0.022, 0.022, 0.30, sharedMats.darkSteel, 0, 0.080, -0.12));
-      g.add(cyl(0.031, 0.024, 0.07, sharedMats.darkSteel, 0, 0.080, -0.29));
-      g.add(cyl(0.026, 0.022, 0.06, sharedMats.darkSteel, 0, 0.080, 0.05));
-      muzzleZ = -0.94;
+      g.add(box(0.054, 0.078, 0.34, sharedMats.gunMetal, 0, 0, -0.07));
+      g.add(box(0.050, 0.064, 0.23, sharedMats.olivePoly, 0, 0.002, -0.35));
+      g.add(box(0.042, 0.084, 0.21, sharedMats.olivePoly, 0, -0.015, 0.19));
+      g.add(cyl(0.012, 0.013, 0.22, sharedMats.darkSteel, 0, 0.010, -0.56));
+      // Compact ACOG optical sight
+      g.add(cyl(0.020, 0.018, 0.16, sharedMats.darkSteel, 0, 0.066, -0.07));
+      g.add(box(0.036, 0.165, 0.062, sharedMats.amberMag, 0, -0.115, -0.15, 0.22));
+      g.add(box(0.036, 0.11, 0.044, sharedMats.olivePoly, 0, -0.08, 0.03, -0.22));
+      muzzleZ = -0.69;
       break;
     }
+    case 'aug': {
+      twoHanded = true;
+      // Austrian olive bullpup chassis + integrated Swarovski optic + vertical foregrip
+      g.add(box(0.054, 0.092, 0.48, sharedMats.olivePoly, 0, -0.008, -0.04));
+      g.add(cyl(0.013, 0.014, 0.26, sharedMats.darkSteel, 0, 0.016, -0.40));
+      g.add(cyl(0.019, 0.019, 0.22, sharedMats.darkSteel, 0, 0.068, -0.08)); // Integrated optic tube
+      g.add(box(0.026, 0.095, 0.030, sharedMats.darkSteel, 0, -0.082, -0.24, 0.12)); // Foregrip
+      g.add(box(0.036, 0.16, 0.062, sharedMats.amberMag, 0, -0.11, 0.14, 0.14)); // Rear bullpup mag
+      g.add(box(0.036, 0.11, 0.044, sharedMats.olivePoly, 0, -0.08, -0.04, -0.18));
+      muzzleZ = -0.55;
+      break;
+    }
+
+    // --- SNIPER & AUTO-SNIPER RIFLES ---
+    case 'awp':
+    case 'ssg08':
+    case 'sg550':
+    case 'g3sg1': {
+      twoHanded = true;
+      const stockMat = weaponId === 'awp'
+        ? sharedMats.awpGreen
+        : weaponId === 'g3sg1'
+          ? sharedMats.tanPoly
+          : weaponId === 'sg550'
+            ? sharedMats.gunMetal
+            : sharedMats.darkSteel;
+      g.add(box(0.058, 0.086, 0.54, stockMat, 0, -0.015, -0.08));
+      g.add(box(0.050, 0.10, 0.24, stockMat, 0, -0.025, 0.28));
+      g.add(cyl(0.014, 0.017, 0.54, sharedMats.gunMetal, 0, 0.022, -0.61));
+      g.add(box(0.036, 0.034, 0.056, sharedMats.darkSteel, 0, 0.022, -0.89));
+      // Telescopic sniper scope
+      g.add(cyl(0.021, 0.021, 0.29, sharedMats.darkSteel, 0, 0.080, -0.11));
+      g.add(cyl(0.030, 0.023, 0.07, sharedMats.darkSteel, 0, 0.080, -0.28));
+      g.add(cyl(0.025, 0.021, 0.06, sharedMats.darkSteel, 0, 0.080, 0.05));
+      // Auto-snipers feature extended straight battle-rifle magazine + folded under-barrel bipod
+      if (weaponId === 'sg550' || weaponId === 'g3sg1') {
+        g.add(box(0.038, 0.15, 0.068, sharedMats.darkSteel, 0, -0.11, -0.14, 0.06));
+        g.add(cyl(0.007, 0.007, 0.22, sharedMats.darkSteel, -0.022, -0.035, -0.44));
+        g.add(cyl(0.007, 0.007, 0.22, sharedMats.darkSteel, 0.022, -0.035, -0.44));
+      }
+      muzzleZ = -0.93;
+      break;
+    }
+
+    // --- SHOTGUNS ---
+    case 'm3':
+    case 'xm1014': {
+      twoHanded = true;
+      const isPump = weaponId === 'm3';
+      const furnMat = isPump ? sharedMats.akWood : sharedMats.darkSteel;
+      g.add(box(0.052, 0.074, 0.30, sharedMats.gunMetal, 0, 0.004, -0.06));
+      g.add(box(0.044, 0.092, 0.25, furnMat, 0, -0.030, 0.20, -0.20));
+      // Top 12-gauge barrel + lower tubular shell magazine
+      g.add(cyl(0.015, 0.016, 0.50, sharedMats.darkSteel, 0, 0.024, -0.46));
+      g.add(cyl(0.013, 0.013, 0.43, sharedMats.gunMetal, 0, -0.006, -0.42));
+      // Ribbed pump action fore-end
+      g.add(cyl(0.024, 0.024, 0.21, furnMat, 0, -0.006, -0.36));
+      if (!isPump) {
+        g.add(box(0.036, 0.105, 0.044, sharedMats.darkSteel, 0, -0.078, 0.04, -0.22));
+      }
+      muzzleZ = -0.73;
+      break;
+    }
+
+    // --- MACHINE GUN ---
+    case 'm249': {
+      twoHanded = true;
+      g.add(box(0.068, 0.096, 0.42, sharedMats.gunMetal, 0, 0.006, -0.09));
+      g.add(box(0.062, 0.078, 0.24, sharedMats.darkSteel, 0, 0.008, -0.41));
+      g.add(cyl(0.015, 0.017, 0.32, sharedMats.darkSteel, 0, 0.020, -0.66));
+      g.add(box(0.052, 0.096, 0.22, sharedMats.darkSteel, 0, -0.015, 0.22));
+      // Iconic olive 100-round ammo box + visible brass cartridge feed belt!
+      g.add(box(0.115, 0.135, 0.13, sharedMats.olivePoly, -0.015, -0.105, -0.14));
+      g.add(box(0.055, 0.065, 0.045, sharedMats.brass, -0.038, -0.02, -0.14, 0, 0));
+      g.add(box(0.038, 0.11, 0.046, sharedMats.darkSteel, 0, -0.085, 0.04, -0.20));
+      muzzleZ = -0.84;
+      break;
+    }
+
+    // --- SUB-MACHINE GUNS (SMGs) ---
+    case 'mac10': {
+      // Compact boxy stamped-steel Ingram MAC-10
+      g.add(box(0.048, 0.072, 0.23, sharedMats.darkSteel, 0, 0.018, -0.11));
+      g.add(cyl(0.013, 0.014, 0.08, sharedMats.gunMetal, 0, 0.018, -0.26));
+      g.add(box(0.034, 0.185, 0.044, sharedMats.darkSteel, 0, -0.085, -0.04, -0.08));
+      g.add(box(0.018, 0.055, 0.012, sharedMats.tanPoly, 0, -0.038, -0.21)); // Front strap loop
+      muzzleZ = -0.32;
+      break;
+    }
+    case 'tmp': {
+      twoHanded = true;
+      g.add(box(0.046, 0.066, 0.24, sharedMats.darkSteel, 0, 0.016, -0.11));
+      g.add(cyl(0.021, 0.021, 0.20, sharedMats.gunMetal, 0, 0.016, -0.33)); // Thick TMP suppressor
+      g.add(box(0.032, 0.155, 0.042, sharedMats.darkSteel, 0, -0.078, -0.04, -0.10));
+      g.add(box(0.026, 0.085, 0.030, sharedMats.darkSteel, 0, -0.048, -0.19)); // Vertical foregrip
+      muzzleZ = -0.45;
+      break;
+    }
+    case 'mp5':
+    case 'mp9': {
+      twoHanded = true;
+      g.add(box(0.050, 0.076, 0.30, sharedMats.gunMetal, 0, 0.006, -0.10));
+      g.add(cyl(0.023, 0.023, 0.18, sharedMats.darkSteel, 0, 0.004, -0.33));
+      g.add(cyl(0.012, 0.012, 0.10, sharedMats.gunMetal, 0, 0.008, -0.46));
+      g.add(box(0.028, 0.17, 0.042, sharedMats.darkSteel, 0, -0.105, -0.15, 0.26)); // Curved 9mm mag
+      g.add(box(0.038, 0.075, 0.18, sharedMats.darkSteel, 0, -0.01, 0.13));
+      muzzleZ = -0.52;
+      break;
+    }
+    case 'ump45': {
+      twoHanded = true;
+      g.add(box(0.054, 0.082, 0.33, sharedMats.darkSteel, 0, 0.006, -0.11));
+      g.add(cyl(0.013, 0.013, 0.13, sharedMats.gunMetal, 0, 0.006, -0.33));
+      g.add(box(0.032, 0.185, 0.046, sharedMats.gunMetal, 0, -0.115, -0.15, 0.04)); // Straight .45 mag
+      g.add(box(0.036, 0.072, 0.19, sharedMats.darkSteel, 0, -0.008, 0.14));
+      muzzleZ = -0.42;
+      break;
+    }
+    case 'p90': {
+      twoHanded = true;
+      // Futuristic ergonomic bullpup P90 frame + translucent amber 50-rd top horizontal mag
+      g.add(box(0.056, 0.095, 0.42, sharedMats.darkSteel, 0, -0.012, -0.06));
+      g.add(box(0.048, 0.028, 0.28, sharedMats.amberMag, 0, 0.050, -0.07)); // 50-rd top magazine!
+      g.add(box(0.038, 0.032, 0.11, sharedMats.gunMetal, 0, 0.080, -0.13)); // Top reflex sight bridge
+      g.add(cyl(0.011, 0.012, 0.08, sharedMats.gunMetal, 0, 0.008, -0.30));
+      muzzleZ = -0.35;
+      break;
+    }
+
+    // --- PISTOLS ---
     case 'deagle': {
       g.add(box(0.046, 0.064, 0.26, sharedMats.chrome, 0, 0.016, -0.14));
       g.add(box(0.040, 0.115, 0.052, sharedMats.darkSteel, 0, -0.06, -0.03, -0.22));
       muzzleZ = -0.30;
       break;
     }
+    case 'elite': {
+      // Twin Beretta 92FS pistols (silver right + blued steel left!)
+      const rightX = isFirstPerson ? 0.07 : 0.0;
+      g.add(box(0.038, 0.054, 0.23, sharedMats.chrome, rightX, 0.014, -0.12));
+      g.add(cyl(0.010, 0.010, 0.06, sharedMats.darkSteel, rightX, 0.020, -0.25));
+      g.add(box(0.035, 0.108, 0.046, sharedMats.darkSteel, rightX, -0.058, -0.03, -0.20));
+      if (isFirstPerson) {
+        const leftX = -0.26;
+        g.add(box(0.038, 0.054, 0.23, sharedMats.gunMetal, leftX, 0.014, -0.12));
+        g.add(cyl(0.010, 0.010, 0.06, sharedMats.chrome, leftX, 0.020, -0.25));
+        g.add(box(0.035, 0.108, 0.046, sharedMats.darkSteel, leftX, -0.058, -0.03, -0.20));
+      }
+      muzzleZ = -0.29;
+      break;
+    }
+    case 'p228':
+    case 'fiveseven':
     case 'usps':
     case 'glock': {
       const silenced = weaponId === 'usps';
-      const slideMat = silenced ? sharedMats.chrome : sharedMats.gunMetal;
-      g.add(box(0.039, 0.053, 0.21, slideMat, 0, 0.012, -0.11));
+      const slideMat = silenced
+        ? sharedMats.chrome
+        : weaponId === 'fiveseven'
+          ? sharedMats.olivePoly
+          : sharedMats.gunMetal;
+      const slideLen = weaponId === 'p228' ? 0.19 : (weaponId === 'fiveseven' ? 0.22 : 0.21);
+      g.add(box(0.039, 0.053, slideLen, slideMat, 0, 0.012, -0.11));
       g.add(box(0.036, 0.105, 0.046, sharedMats.darkSteel, 0, -0.058, -0.03, -0.2));
       if (silenced) {
         g.add(cyl(0.017, 0.017, 0.19, sharedMats.darkSteel, 0, 0.014, -0.30));
@@ -224,16 +431,38 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
       }
       break;
     }
-    case 'mp9': {
-      twoHanded = true;
-      g.add(box(0.050, 0.076, 0.30, sharedMats.gunMetal, 0, 0.006, -0.12));
-      g.add(cyl(0.022, 0.022, 0.16, sharedMats.darkSteel, 0, 0.004, -0.33));
-      g.add(cyl(0.012, 0.012, 0.09, sharedMats.gunMetal, 0, 0.008, -0.44));
-      g.add(box(0.030, 0.17, 0.040, sharedMats.darkSteel, 0, -0.105, -0.16, 0.22));
-      g.add(box(0.038, 0.070, 0.16, sharedMats.darkSteel, 0, -0.01, 0.10));
-      muzzleZ = -0.49;
+
+    // --- CT TACTICAL BALLISTIC SHIELD ---
+    case 'shield': {
+      if (isFirstPerson) {
+        // Angled SWAT ballistic shield on left/front with large see-through armored glass visor!
+        const sh = new THREE.Group();
+        sh.position.set(-0.18, 0.03, -0.24);
+        sh.rotation.y = 0.20;
+        sh.add(box(0.46, 0.18, 0.026, sharedMats.shieldBody, 0, 0.22, 0));
+        sh.add(box(0.46, 0.34, 0.026, sharedMats.shieldBody, 0, -0.18, 0));
+        sh.add(box(0.07, 0.16, 0.026, sharedMats.shieldBody, -0.195, 0.06, 0));
+        sh.add(box(0.07, 0.16, 0.026, sharedMats.shieldBody, 0.195, 0.06, 0));
+        sh.add(box(0.32, 0.16, 0.014, sharedMats.shieldGlass, 0, 0.06, 0));
+        sh.add(box(0.36, 0.016, 0.032, sharedMats.ctBand, 0, -0.06, -0.005));
+        g.add(sh);
+      } else {
+        // Full-height third-person SWAT ballistic shield protecting torso & head!
+        const sh = new THREE.Group();
+        sh.position.set(0.06, 0.10, -0.24);
+        sh.add(box(0.56, 0.24, 0.035, sharedMats.shieldBody, 0, 0.34, 0));
+        sh.add(box(0.56, 0.56, 0.035, sharedMats.shieldBody, 0, -0.22, 0));
+        sh.add(box(0.09, 0.18, 0.035, sharedMats.shieldBody, -0.235, 0.14, 0));
+        sh.add(box(0.09, 0.18, 0.035, sharedMats.shieldBody, 0.235, 0.14, 0));
+        sh.add(box(0.38, 0.18, 0.018, sharedMats.shieldGlass, 0, 0.14, 0));
+        sh.add(box(0.42, 0.03, 0.042, sharedMats.ctBand, 0, -0.04, -0.005));
+        g.add(sh);
+      }
+      muzzleZ = -0.32;
       break;
     }
+
+    // --- C4, GRENADES & KNIFE ---
     case 'c4': {
       g.add(box(0.18, 0.08, 0.24, sharedMats.c4Body, 0, -0.01, -0.16, 0.25));
       g.add(box(0.08, 0.012, 0.048, sharedMats.c4Screen, 0.02, 0.036, -0.20, 0.25));
@@ -266,7 +495,7 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
   const f2 = f1.clone();
   f2.rotation.z = Math.PI / 4;
   flash.add(f1, f2);
-  flash.position.set(0, 0.016, muzzleZ);
+  flash.position.set(weaponId === 'elite' && isFirstPerson ? 0.07 : 0, 0.016, muzzleZ);
   flash.visible = false;
   g.add(flash);
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cs12-dust2-rigged-v7';
+const CACHE_NAME = 'cs12-dust2-rigged-v8';
 const ASSETS = [
   '/',
   '/index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   '/models/t_soldier.glb',
   '/js/audio.js',
   '/js/physics-weapons.js',
+  '/js/weapon-icons.js',
   '/js/map-dust2.js',
   '/js/models.js',
   '/js/bots.js',

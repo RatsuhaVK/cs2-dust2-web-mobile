@@ -27,8 +27,9 @@
     <canvas id="game-canvas" role="img" aria-label="Игровое поле Counter-Strike 1.2 Classic de_dust2"></canvas>
     <div id="touch-look-zone" aria-hidden="true"></div>
 
-    <!-- Sniper Dual-Zoom Reticle -->
+    <!-- Sniper Dual-Zoom Reticle & CS 1.6 Nightvision Phosphor Filter -->
     <div id="scope-overlay" hidden></div>
+    <div id="nvg-overlay" hidden aria-hidden="true"></div>
     <!-- Flashbang & Damage Overlays -->
     <div id="flashbang-overlay"></div>
     <div id="damage-vignette"></div>
@@ -334,20 +335,46 @@
   </section>
 
   <!-- =========================================================================
-       MODAL DIALOG 1: CS2 BUY MENU ($ ЗАКУПКА)
+       MODAL DIALOG 1: CS 1.6 TEAM-SPECIFIC ARMORY ($ МАГАЗИН ЗАКУПКИ)
        ========================================================================= -->
   <dialog id="buy-dialog" closedby="any" aria-labelledby="buy-dialog-title">
-    <div class="dialog-top">
-      <h1 id="buy-dialog-title">Арсенал закупки CS2</h1>
-      <div style="display: flex; align-items: center; gap: 0.75rem;">
-        <strong id="buy-dialog-money" style="color: #67e480; font-size: 1.05rem;">$800</strong>
+    <div class="dialog-top buy-dialog-header">
+      <div class="buy-title-wrap">
+        <span id="buy-team-pill" class="buy-team-header-pill ct">СПЕЦНАЗ · CT</span>
+        <div>
+          <h1 id="buy-dialog-title">Арсенал Спецназа (CS 1.6)</h1>
+          <div id="buy-dialog-subtitle" class="buy-dialog-sub">Клавиши 0–6 переключают категории · Клавиша N — ПНВ</div>
+        </div>
+      </div>
+      <div class="buy-header-actions">
+        <button type="button" id="buy-nvg-toggle-btn" class="btn btn-secondary buy-nvg-btn" hidden>ПНВ (N): ВЫКЛ</button>
+        <div class="buy-cash-box">
+          <span class="buy-cash-label">БЮДЖЕТ</span>
+          <strong id="buy-dialog-money">$800</strong>
+        </div>
         <form method="dialog">
           <button type="submit" class="btn btn-secondary" autofocus>Закрыть (Esc)</button>
         </form>
       </div>
     </div>
-    <div id="buy-feedback-msg" style="font-size: 0.8rem; color: var(--accent-amber); min-block-size: 1.1rem;"></div>
-    <div class="buy-grid" id="buy-items-container"></div>
+
+    <div class="buy-layout">
+      <!-- Left Column: Weapon Category Menu + Active Loadout Summary -->
+      <aside class="buy-sidebar" aria-label="Категории оружия">
+        <div class="buy-sidebar-heading">ТИП ОРУЖИЯ</div>
+        <nav id="buy-categories-nav" class="buy-cat-list"></nav>
+        <div id="buy-loadout-summary" class="buy-loadout-box"></div>
+      </aside>
+
+      <!-- Right Pane: 3-Column Detailed Weapon Cards -->
+      <section class="buy-main-pane" aria-label="Список доступного вооружения">
+        <div class="buy-pane-topbar">
+          <div id="buy-category-heading" class="buy-pane-cat-title">Весь арсенал команды</div>
+          <div id="buy-feedback-msg" class="buy-feedback-line"></div>
+        </div>
+        <div class="buy-grid" id="buy-items-container"></div>
+      </section>
+    </div>
   </dialog>
 
   <!-- =========================================================================

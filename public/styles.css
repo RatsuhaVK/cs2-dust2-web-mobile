@@ -137,6 +137,28 @@ p, li {
   inline-size: 1.5px;
 }
 
+/* CS 1.6 Phosphor-Green Nightvision Goggles (NVG) Overlay */
+#game-canvas.nvg-active {
+  filter: brightness(1.42) contrast(1.16) saturate(0.75) hue-rotate(38deg);
+}
+
+#nvg-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(20, 255, 100, 0.045) 0px,
+      rgba(20, 255, 100, 0.045) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(circle at center, rgba(44, 255, 118, 0.16) 40%, rgba(4, 32, 12, 0.62) 100%);
+  mix-blend-mode: screen;
+}
+
 /* Flashbang & Damage Vignette Overlays */
 #flashbang-overlay {
   position: fixed;
@@ -1041,53 +1063,503 @@ dialog::backdrop {
   color: var(--accent-amber);
 }
 
-/* Buy Menu Grid */
+/* =========================================================================
+   CS 1.6 TWO-PANE ARMORY BUY MENU (Left Category Column + 3-Column Weapon Grid)
+   ========================================================================= */
+#buy-dialog {
+  inline-size: min(1160px, 96vw);
+  max-block-size: 90dvh;
+  padding: 0.85rem 1.05rem;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(16, 22, 29, 0.97), rgba(10, 14, 19, 0.98));
+}
+
+#buy-dialog.team-ct {
+  border-color: rgba(108, 180, 255, 0.55);
+  box-shadow: 0 24px 68px rgba(0, 0, 0, 0.82), 0 0 28px rgba(64, 148, 255, 0.14);
+}
+
+#buy-dialog.team-t {
+  border-color: rgba(255, 174, 72, 0.55);
+  box-shadow: 0 24px 68px rgba(0, 0, 0, 0.82), 0 0 28px rgba(255, 152, 46, 0.14);
+}
+
+.buy-dialog-header {
+  flex-wrap: wrap;
+  padding-block-end: 0.6rem;
+}
+
+.buy-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.68rem;
+}
+
+.buy-team-header-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.28rem 0.62rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-hud);
+  font-size: 0.74rem;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
+
+.buy-team-header-pill.ct {
+  background: rgba(54, 134, 235, 0.22);
+  color: #9ed2ff;
+  border: 1px solid rgba(114, 184, 255, 0.5);
+}
+
+.buy-team-header-pill.t {
+  background: rgba(232, 145, 38, 0.22);
+  color: #ffd38a;
+  border: 1px solid rgba(255, 185, 86, 0.5);
+}
+
+.buy-dialog-sub {
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+  margin-block-start: 0.1rem;
+}
+
+.buy-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.buy-nvg-btn.nvg-on {
+  border-color: #39ff7a;
+  color: #6eff9c;
+  background: rgba(28, 120, 56, 0.28);
+}
+
+.buy-cash-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 0.2rem 0.62rem;
+  border-radius: var(--radius-sm);
+  background: rgba(16, 36, 22, 0.62);
+  border: 1px solid rgba(103, 228, 128, 0.38);
+  line-height: 1.1;
+}
+
+.buy-cash-label {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #97d9a6;
+}
+
+#buy-dialog-money {
+  color: #67e480;
+  font-family: var(--font-hud);
+  font-size: 1.06rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.buy-layout {
+  display: grid;
+  grid-template-columns: 234px minmax(0, 1fr);
+  gap: 0.85rem;
+  min-block-size: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+/* Left Column: Weapon Categories + Current Loadout */
+.buy-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-inline-end: 0.65rem;
+  border-inline-end: 1px solid var(--border-subtle);
+  overflow-y: auto;
+}
+
+.buy-sidebar-heading {
+  font-family: var(--font-hud);
+  font-size: 0.69rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+  padding-inline: 0.25rem;
+}
+
+.buy-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+}
+
+.buy-cat-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  inline-size: 100%;
+  padding: 0.52rem 0.62rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(25, 32, 41, 0.72);
+  color: var(--text-primary);
+  font-size: 0.81rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.buy-cat-btn:hover {
+  border-color: rgba(255, 196, 86, 0.55);
+  background: rgba(38, 48, 62, 0.88);
+}
+
+.buy-cat-btn.active {
+  background: linear-gradient(90deg, rgba(245, 166, 35, 0.24), rgba(245, 166, 35, 0.07));
+  border-color: var(--accent-amber);
+  color: #ffe2a8;
+  box-shadow: inset 3px 0 0 var(--accent-amber);
+}
+
+#buy-dialog.team-ct .buy-cat-btn.active {
+  background: linear-gradient(90deg, rgba(78, 162, 255, 0.26), rgba(78, 162, 255, 0.07));
+  border-color: #6ab4ff;
+  color: #d6ecff;
+  box-shadow: inset 3px 0 0 #6ab4ff;
+}
+
+.buy-cat-left {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-inline-size: 0;
+}
+
+.buy-cat-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-family: var(--font-hud);
+  font-size: 0.7rem;
+  color: var(--accent-amber);
+  flex-shrink: 0;
+}
+
+.buy-cat-count {
+  font-family: var(--font-hud);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  padding: 0.08rem 0.36rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.buy-loadout-box {
+  margin-block-start: auto;
+  padding: 0.58rem 0.65rem;
+  border-radius: var(--radius-md);
+  background: rgba(14, 19, 25, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.73rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.26rem;
+}
+
+.buy-loadout-title {
+  font-family: var(--font-hud);
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent-amber);
+  margin-block-end: 0.1rem;
+}
+
+.buy-loadout-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  color: var(--text-secondary);
+}
+
+.buy-loadout-row strong {
+  color: var(--text-primary);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Right Main Pane: 3-Column Detailed Weapon Cards */
+.buy-main-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.buy-pane-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.buy-pane-cat-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.buy-feedback-line {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-amber);
+  min-block-size: 1.05rem;
+}
+
 .buy-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
-  gap: 0.6rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  overflow-y: auto;
+  padding-inline-end: 0.25rem;
+  padding-block-end: 0.35rem;
+  align-content: start;
 }
 
 .buy-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 0.35rem;
-  padding: 0.65rem 0.75rem;
+  gap: 0.4rem;
+  padding: 0.62rem 0.7rem;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(27, 34, 44, 0.94), rgba(17, 22, 29, 0.96));
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .buy-card:hover:not(:disabled) {
   border-color: var(--accent-amber);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  transform: translateY(-1px);
+}
+
+#buy-dialog.team-ct .buy-card:hover:not(:disabled) {
+  border-color: #70b8ff;
+}
+
+.buy-card.owned-card {
+  border-color: rgba(103, 228, 128, 0.52);
+  background: linear-gradient(180deg, rgba(22, 42, 30, 0.92), rgba(15, 26, 20, 0.95));
 }
 
 .buy-card:disabled {
-  opacity: 0.45;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
-.buy-card-top {
-  inline-size: 100%;
+.buy-card.owned-card:disabled {
+  opacity: 0.86;
+}
+
+.buy-card-head {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.buy-official-name {
   font-weight: 800;
-  font-size: 0.88rem;
+  font-size: 0.85rem;
+  line-height: 1.2;
+  color: #f4f7fb;
+}
+
+.buy-proto-line {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-block-start: 0.14rem;
+}
+
+.buy-proto-tag {
+  font-family: var(--font-hud);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #b7c6d8;
+}
+
+.buy-team-badge {
+  font-family: var(--font-hud);
+  font-size: 0.61rem;
+  font-weight: 800;
+  padding: 0.08rem 0.36rem;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.buy-team-badge.shared {
+  background: rgba(255, 255, 255, 0.09);
+  color: #c5d1df;
+}
+
+.buy-team-badge.only-ct {
+  background: rgba(66, 153, 255, 0.22);
+  color: #96cdff;
+  border: 1px solid rgba(105, 178, 255, 0.42);
+}
+
+.buy-team-badge.only-t {
+  background: rgba(242, 148, 38, 0.22);
+  color: #ffd188;
+  border: 1px solid rgba(255, 178, 76, 0.42);
 }
 
 .buy-price {
   color: #67e480;
+  font-family: var(--font-hud);
+  font-weight: 900;
+  font-size: 0.86rem;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.buy-price.cant-afford {
+  color: #ff7b72;
+}
+
+.buy-price.owned {
+  color: #7df59b;
+  font-size: 0.74rem;
+}
+
+.buy-icon-stage {
+  position: relative;
+  inline-size: 100%;
+  aspect-ratio: 460 / 184;
+  border-radius: var(--radius-sm);
+  background: radial-gradient(circle at 50% 52%, rgba(42, 54, 70, 0.52), rgba(10, 14, 19, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.buy-icon-img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+
+.buy-caliber-chip {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  font-family: var(--font-hud);
+  font-size: 0.6rem;
+  color: rgba(214, 226, 242, 0.72);
+  background: rgba(8, 12, 17, 0.68);
+  padding: 0.06rem 0.32rem;
+  border-radius: 3px;
+}
+
+.buy-stat-bars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.36rem;
+  font-size: 0.64rem;
+  color: var(--text-secondary);
+}
+
+.buy-stat-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+
+.buy-stat-track {
+  block-size: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.11);
+  overflow: hidden;
+}
+
+.buy-stat-fill {
+  block-size: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #f5a623, #ffd470);
+}
+
+#buy-dialog.team-ct .buy-stat-fill {
+  background: linear-gradient(90deg, #4da3ff, #9be0ff);
 }
 
 .buy-desc {
-  font-size: 0.73rem;
+  font-size: 0.71rem;
+  line-height: 1.32;
   color: var(--text-secondary);
+}
+
+@media (max-width: 920px) {
+  .buy-layout {
+    grid-template-columns: 190px minmax(0, 1fr);
+  }
+  .buy-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 660px) {
+  .buy-layout {
+    grid-template-columns: 1fr;
+  }
+  .buy-sidebar {
+    border-inline-end: none;
+    border-block-end: 1px solid var(--border-subtle);
+    padding-inline-end: 0;
+    padding-block-end: 0.45rem;
+  }
+  .buy-cat-list {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-block-end: 0.2rem;
+  }
+  .buy-cat-btn {
+    inline-size: auto;
+    white-space: nowrap;
+  }
+  .buy-loadout-box {
+    display: none;
+  }
+  .buy-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Scoreboard Table */

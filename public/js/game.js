@@ -5,6 +5,7 @@ import * as THREE from '/vendor/three.module.js';
 import { SoundEngine } from './audio.js';
 import {
   WEAPONS,
+  BUY_CATEGORIES,
   BUY_CATALOG,
   computeSprayOffset,
   computeDamage,
@@ -13,6 +14,7 @@ import {
   raycastCharacters,
   sampleSupportingFloor
 } from './physics-weapons.js';
+import { getWeaponShopIcon } from './weapon-icons.js';
 import { buildDust2Map, getDust2Callout, updateDust2Doors, resetDust2Doors } from './map-dust2.js';
 import { buildWeaponMesh, createSoldierMesh, preloadCharacterModels, updateSoldierPose } from './models.js';
 import { createBotEntity, botPerformBuy, computeBotInput } from './bots.js';
@@ -142,7 +144,10 @@ class CS2Dust2Game {
     this.sprayIndex = 0;
     this.lastShotAt = 0;
     this.reloadEndsAt = 0;
-    this.scopeLevel = 0; // 0 = none, 1 = 2.2x, 2 = 5x
+    this.scopeLevel = 0; // 0 = none, 1 = 1.5x/2.2x, 2 = 5x
+    this.activeBuyCategory = 'all';
+    this.nvgActive = false;
+    this.dualShotToggle = false;
     this.footstepAccum = 0;
     this.lastSnapshotSentAt = 0;
     this.lastStateSentAt = 0;
@@ -190,6 +195,7 @@ class CS2Dust2Game {
       armor: 0,
       hasHelmet: false,
       hasDefuser: false,
+      hasNVG: false,
       hasC4: false,
       money: this.settings?.startMoney || 800,
       kills: 0,
@@ -639,6 +645,28 @@ class CS2Dust2Game {
       document.getElementById('scoreboard-dialog').close();
       this.exitToMainMenu();
     });
+
+    document.getElementById('buy-nvg-toggle-btn')?.addEventListener('click', () => {
+      this.toggleNightvision();
+      this.renderBuyCatalog();
+    });
+  }
+
+  setNightvision(active) {
+    const canUse = Boolean(this.inMatch && this.localPlayer?.alive && this.localPlayer?.hasNVG);
+    this.nvgActive = Boolean(active && canUse);
+    const nvgEl = document.getElementById('nvg-overlay');
+    if (nvgEl) nvgEl.hidden = !this.nvgActive;
+    this.canvas?.classList.toggle('nvg-active', this.nvgActive);
+  }
+
+  toggleNightvision() {
+    if (!this.localPlayer.alive || !this.localPlayer.hasNVG) {
+      this.setNightvision(false);
+      return;
+    }
+    this.setNightvision(!this.nvgActive);
+    this.sound.playNightvisionToggle(this.nvgActive);
   }
 
   selectTeamInLobby(team) {
@@ -689,9 +717,29 @@ class CS2Dust2Game {
   bindKeyboardAndMouse() {
     window.addEventListener('keydown', (e) => {
       if (!this.inMatch || this.hudControls.editMode) return;
+      const buyDialog = document.getElementById('buy-dialog');
       if (document.querySelector('dialog[open]')) {
-        if (e.code === 'KeyB' && document.getElementById('buy-dialog').open) {
-          document.getElementById('buy-dialog').close();
+        if (buyDialog?.open) {
+          if (e.code === 'KeyB') {
+            buyDialog.close();
+            return;
+          }
+          if (e.code === 'KeyN' && this.localPlayer.hasNVG) {
+            e.preventDefault();
+            this.toggleNightvision();
+            this.renderBuyCatalog();
+            return;
+          }
+          const digitMatch = /^(?:Digit|Numpad)([0-6])$/.exec(e.code);
+          if (digitMatch) {
+            const cat = BUY_CATEGORIES.find((c) => c.hotkey === digitMatch[1]);
+            if (cat) {
+              e.preventDefault();
+              this.activeBuyCategory = cat.id;
+              this.sound.playUiTone(620, 0.04);
+              this.renderBuyCatalog();
+            }
+          }
         }
         return;
       }
@@ -701,6 +749,9 @@ class CS2Dust2Game {
       if (e.code === 'KeyB') {
         e.preventDefault();
         this.openBuyDialog();
+      } else if (e.code === 'KeyN') {
+        e.preventDefault();
+        this.toggleNightvision();
       } else if (e.code === 'Tab' || e.code === 'KeyM') {
         e.preventDefault();
         this.openScoreboardDialog();
@@ -764,7 +815,7 @@ class CS2Dust2Game {
 
   applyLookDelta(dYaw, dPitch) {
     if (!this.localPlayer.alive) return;
-    const zoomMul = this.scopeLevel === 2 ? 0.25 : (this.scopeLevel === 1 ? 0.52 : 1.0);
+    const zoomMul = this.scopeLevel === 2 ? 0.25 : (this.scopeLevel === 1 ? 0.56 : 1.0);
     this.localPlayer.yaw -= dYaw * zoomMul;
     this.localPlayer.pitch = Math.max(-1.46, Math.min(1.46, this.localPlayer.pitch - dPitch * zoomMul));
   }
@@ -802,6 +853,7 @@ class CS2Dust2Game {
     this.inMatch = false;
     this.exitPointerLock();
     this.setScopeLevel(0);
+    this.setNightvision(false);
     document.getElementById('hud-info-layer').hidden = true;
     document.getElementById('touch-controls-layer').hidden = true;
     document.getElementById('main-menu-screen').hidden = false;
@@ -891,6 +943,10 @@ class CS2Dust2Game {
       ch.armor = 0;
       ch.hasHelmet = false;
       ch.hasDefuser = false;
+      ch.hasNVG = false;
+      if (ch.id === this.localPlayer?.id) {
+        this.setNightvision(false);
+      }
       ch.inventory = {
         primary: null,
         secondary: defaultSec,
@@ -1072,8 +1128,10 @@ class CS2Dust2Game {
     const gBtn = document.getElementById('slot-btn-grenade');
     const cBtn = document.getElementById('slot-btn-c4');
 
-    pBtn.textContent = inv.primary ? `1 · ${WEAPONS[inv.primary].name.split(' ')[0]}` : '1 · —';
-    sBtn.textContent = inv.secondary ? `2 · ${WEAPONS[inv.secondary].name.split(' ')[0]}` : '2 · —';
+    const pWep = inv.primary ? WEAPONS[inv.primary] : null;
+    const sWep = inv.secondary ? WEAPONS[inv.secondary] : null;
+    pBtn.textContent = pWep ? `1 · ${pWep.shortName || pWep.proto || pWep.name}` : '1 · —';
+    sBtn.textContent = sWep ? `2 · ${sWep.shortName || sWep.proto || sWep.name}` : '2 · —';
     gBtn.textContent = inv.grenades.length ? `4 · Гран(${inv.grenades.length})` : '4 · Гран';
     cBtn.hidden = !this.localPlayer.hasC4;
 
@@ -1087,19 +1145,32 @@ class CS2Dust2Game {
   toggleScope() {
     const wep = WEAPONS[this.localPlayer.activeWeapon];
     if (!wep || !wep.hasScope || !this.localPlayer.alive) return;
-    this.setScopeLevel((this.scopeLevel + 1) % 3);
+    const maxLevels = wep.singleZoom ? 2 : 3;
+    this.setScopeLevel((this.scopeLevel + 1) % maxLevels);
     this.sound.playUiTone(520 + this.scopeLevel * 180, 0.04);
   }
 
   setScopeLevel(level) {
     this.scopeLevel = level;
     this.localPlayer.isScoped = level > 0;
-    this.camera.fov = level === 2 ? 18 : (level === 1 ? 36 : 75);
+    const wep = WEAPONS[this.localPlayer.activeWeapon];
+    const isTacticalSingleZoom = Boolean(wep?.singleZoom && level > 0);
+
+    if (level === 0) {
+      this.camera.fov = 75;
+    } else if (isTacticalSingleZoom) {
+      // Classic CS 1.6 Krieg 552 / Bullpup AUG 1.5x Combat Zoom (retains crosshair)
+      this.camera.fov = 48;
+    } else {
+      this.camera.fov = level === 2 ? 18 : 36;
+    }
     this.camera.updateProjectionMatrix();
-    document.getElementById('scope-overlay').hidden = level === 0;
-    document.getElementById('crosshair').hidden = level > 0;
+
+    const showSniperMask = level > 0 && !isTacticalSingleZoom;
+    document.getElementById('scope-overlay').hidden = !showSniperMask;
+    document.getElementById('crosshair').hidden = showSniperMask;
     if (this.viewWeaponMesh) {
-      this.viewWeaponMesh.visible = level === 0 && this.localPlayer.alive;
+      this.viewWeaponMesh.visible = !showSniperMask && this.localPlayer.alive;
     }
   }
 
@@ -1143,7 +1214,8 @@ class CS2Dust2Game {
       this.localPlayer.ammo[wid] = curAmmo - 1;
     }
 
-    this.nextFireAt = nowMs + (60000 / wep.rpm);
+    const effRpm = (this.scopeLevel > 0 && wep.scopedRpm) ? wep.scopedRpm : wep.rpm;
+    this.nextFireAt = nowMs + (60000 / effRpm);
     if (nowMs - this.lastShotAt > 360) {
       this.sprayIndex = 0;
     } else {
@@ -1155,18 +1227,22 @@ class CS2Dust2Game {
     this.recoilKickPitch = Math.min(0.14, this.recoilKickPitch + wep.recoilPitch * 1.4);
     this.recoilKickZ = Math.min(0.09, this.recoilKickZ + 0.045);
 
-    if (this.viewWeaponMesh?.userData?.muzzleFlash && wid !== 'knife') {
+    if (this.viewWeaponMesh?.userData?.muzzleFlash && wep.magSize > 0) {
       const mf = this.viewWeaponMesh.userData.muzzleFlash;
+      if (wep.dualWield) {
+        this.dualShotToggle = !this.dualShotToggle;
+        mf.position.x = this.dualShotToggle ? -0.26 : 0.07;
+      }
       mf.visible = true;
       mf.rotation.z = Math.random() * Math.PI;
       setTimeout(() => { mf.visible = false; }, 42);
     }
 
-    // Perform shot raycast & recoil math
+    // Perform shot raycast (supports multi-pellet buckshot for M3 & XM1014)
     this.executeCharacterShot(this.localPlayer, wid, true);
 
-    // Bolt-action unscope briefly after AWP/Scout shot
-    if (wep.hasScope && this.scopeLevel > 0) {
+    // Only bolt-action sniper rifles (AWP & Schmidt Scout) unscope after each shot!
+    if (wep.boltAction && this.scopeLevel > 0) {
       this.setScopeLevel(0);
     }
   }
@@ -1188,24 +1264,14 @@ class CS2Dust2Game {
     if (!shooter.onGround) spread += wep.jumpSpread;
     if (shooter.isCrouching) spread *= 0.65;
     if (shooter.isBot && shooter.botAimSpreadOverride !== undefined) {
-      spread = shooter.botAimSpreadOverride;
+      spread = wep.pellets > 1 ? Math.max(wep.baseSpread * 0.85, shooter.botAimSpreadOverride) : shooter.botAimSpreadOverride;
     }
 
     const spray = isLocalShooter
       ? computeSprayOffset(wep, this.sprayIndex, shooter.isCrouching)
       : { pitchOffset: 0, yawOffset: 0 };
 
-    const finalYaw = shooter.yaw + spray.yawOffset + (Math.random() - 0.5) * spread * 2;
-    const finalPitch = Math.max(-1.5, Math.min(1.5, shooter.pitch + spray.pitchOffset + (Math.random() - 0.5) * spread * 2));
-
-    const cosP = Math.cos(finalPitch);
-    const dir = {
-      x: -Math.sin(finalYaw) * cosP,
-      y: Math.sin(finalPitch),
-      z: -Math.cos(finalYaw) * cosP
-    };
-
-    // Subtle camera punch on local player
+    // Subtle camera punch on local player (once per trigger pull)
     if (isLocalShooter && wep.recoilPitch > 0) {
       this.localPlayer.pitch = Math.min(1.46, this.localPlayer.pitch + wep.recoilPitch * 0.45);
       this.localPlayer.yaw += spray.yawOffset * 0.15;
@@ -1214,76 +1280,99 @@ class CS2Dust2Game {
     const listenerPos = { x: this.localPlayer.x, y: this.localPlayer.y + 1.6, z: this.localPlayer.z };
     this.sound.playWeaponFire(weaponId, isLocalShooter ? null : listenerPos, origin);
 
-    const worldHit = raycastWorld(origin, dir, wep.range, this.world, false);
-    const maxCharDist = worldHit ? worldHit.distance : wep.range;
-    const charHit = raycastCharacters(
-      origin,
-      dir,
-      maxCharDist,
-      shooter.id,
-      shooter.team,
-      this.settings.friendlyFire,
-      this.getAllCharacters()
-    );
-
-    const endPoint = charHit
-      ? charHit.point
-      : (worldHit ? worldHit.point : {
-          x: origin.x + dir.x * wep.range,
-          y: origin.y + dir.y * wep.range,
-          z: origin.z + dir.z * wep.range
-        });
-
-    if (weaponId !== 'knife') {
-      this.spawnBulletTracer(origin, endPoint);
-      if (!isLocalShooter) {
-        const sMesh = this.characterMeshes.get(shooter.id);
-        if (sMesh?.userData?.rigged) {
-          sMesh.userData.rigged.recoilTimer = 0.11;
-        }
-        const tpFlash = sMesh?.userData?.thirdPersonFlash;
-        if (tpFlash) {
-          tpFlash.visible = true;
-          tpFlash.rotation.z = Math.random() * Math.PI;
-          setTimeout(() => { tpFlash.visible = false; }, 45);
-        }
+    if (!isLocalShooter && wep.magSize > 0) {
+      const sMesh = this.characterMeshes.get(shooter.id);
+      if (sMesh?.userData?.rigged) {
+        sMesh.userData.rigged.recoilTimer = 0.11;
+      }
+      const tpFlash = sMesh?.userData?.thirdPersonFlash;
+      if (tpFlash) {
+        tpFlash.visible = true;
+        tpFlash.rotation.z = Math.random() * Math.PI;
+        setTimeout(() => { tpFlash.visible = false; }, 45);
       }
     }
 
-    if (charHit) {
-      this.spawnImpactSpark(charHit.point, 0xd92b2b);
-      if (isLocalShooter) {
-        this.triggerHitmarker(charHit.zone === 'head');
+    const pelletCount = Math.max(1, wep.pellets || 1);
+    const isFirearm = wep.magSize > 0;
+    let triggeredLocalHitmarker = false;
+    let localHeadshotHit = false;
+
+    for (let p = 0; p < pelletCount; p++) {
+      const finalYaw = shooter.yaw + spray.yawOffset + (Math.random() - 0.5) * spread * 2;
+      const finalPitch = Math.max(-1.5, Math.min(1.5, shooter.pitch + spray.pitchOffset + (Math.random() - 0.5) * spread * 2));
+
+      const cosP = Math.cos(finalPitch);
+      const dir = {
+        x: -Math.sin(finalYaw) * cosP,
+        y: Math.sin(finalPitch),
+        z: -Math.cos(finalYaw) * cosP
+      };
+
+      const worldHit = raycastWorld(origin, dir, wep.range, this.world, false);
+      const maxCharDist = worldHit ? worldHit.distance : wep.range;
+      const charHit = raycastCharacters(
+        origin,
+        dir,
+        maxCharDist,
+        shooter.id,
+        shooter.team,
+        this.settings.friendlyFire,
+        this.getAllCharacters()
+      );
+
+      const endPoint = charHit
+        ? charHit.point
+        : (worldHit ? worldHit.point : {
+            x: origin.x + dir.x * wep.range,
+            y: origin.y + dir.y * wep.range,
+            z: origin.z + dir.z * wep.range
+          });
+
+      if (isFirearm) {
+        this.spawnBulletTracer(origin, endPoint);
       }
 
-      if (this.isHost) {
-        this.applyAuthoritativeHit(shooter, charHit.target, weaponId, charHit.zone, charHit.distance);
-      } else if (isLocalShooter) {
-        // Send shot + hit request to Wi-Fi Host
-        this.wsSend({
-          type: 'player_action',
-          action: {
-            kind: 'client_shot',
-            weaponId,
-            origin,
-            endPoint,
-            hitTargetId: charHit.target.id,
-            hitZone: charHit.zone,
-            distance: charHit.distance
-          }
-        });
-        return;
+      if (charHit) {
+        const hitShieldFront = charHit.target.activeWeapon === 'shield' && charHit.zone !== 'legs';
+        this.spawnImpactSpark(charHit.point, hitShieldFront ? 0x66e5ff : 0xd92b2b, pelletCount > 1 ? 3 : 5);
+        if (isLocalShooter) {
+          triggeredLocalHitmarker = true;
+          if (charHit.zone === 'head') localHeadshotHit = true;
+        }
+
+        if (this.isHost) {
+          this.applyAuthoritativeHit(shooter, charHit.target, weaponId, charHit.zone, charHit.distance);
+        } else if (isLocalShooter) {
+          this.wsSend({
+            type: 'player_action',
+            action: {
+              kind: 'client_shot',
+              weaponId,
+              origin,
+              endPoint,
+              hitTargetId: charHit.target.id,
+              hitZone: charHit.zone,
+              distance: charHit.distance
+            }
+          });
+          continue;
+        }
+      } else if (worldHit && isFirearm) {
+        const sparkCol = worldHit.tag === 'glass_wall' || worldHit.tag === 'glass_rail' ? 0x66f3ff : 0xffd24d;
+        this.spawnImpactSpark(worldHit.point, sparkCol, pelletCount > 1 ? 3 : 6);
+        this.spawnBulletDecal(worldHit.point, worldHit.normal, worldHit.tag);
       }
-    } else if (worldHit) {
-      const sparkCol = worldHit.tag === 'glass_wall' || worldHit.tag === 'glass_rail' ? 0x66f3ff : 0xffd24d;
-      this.spawnImpactSpark(worldHit.point, sparkCol, 6);
-      this.spawnBulletDecal(worldHit.point, worldHit.normal, worldHit.tag);
+
+      if (this.isOnline && p === 0) {
+        const evt = { kind: 'fx_shot', shooterId: shooter.id, weaponId, origin, endPoint };
+        if (this.isHost) this.broadcastHostEvent(evt);
+        else if (isLocalShooter) this.wsSend({ type: 'player_action', action: evt });
+      }
     }
 
-    if (this.isOnline) {
-      const evt = { kind: 'fx_shot', shooterId: shooter.id, weaponId, origin, endPoint };
-      if (this.isHost) this.broadcastHostEvent(evt);
-      else if (isLocalShooter) this.wsSend({ type: 'player_action', action: evt });
+    if (triggeredLocalHitmarker) {
+      this.triggerHitmarker(localHeadshotHit);
     }
   }
 
@@ -1291,6 +1380,30 @@ class CS2Dust2Game {
     if (!this.isHost || !victim || !victim.alive) return;
     const wep = WEAPONS[weaponId] || WEAPONS.ak47;
     const dmg = computeDamage(wep, zone, victim.armor || 0, Boolean(victim.hasHelmet), distance);
+
+    // CS 1.6 SWAT Tactical Shield Frontal Ballistic Deflection!
+    const holdsShield = victim.activeWeapon === 'shield';
+    const carriesShield = victim.inventory?.primary === 'shield';
+    if ((holdsShield || carriesShield) && attacker && attacker.id !== victim.id) {
+      const dx = attacker.x - victim.x;
+      const dz = attacker.z - victim.z;
+      const dLen = Math.hypot(dx, dz) || 1;
+      const vFwdX = -Math.sin(victim.yaw || 0);
+      const vFwdZ = -Math.cos(victim.yaw || 0);
+      const frontDot = (dx / dLen) * vFwdX + (dz / dLen) * vFwdZ;
+
+      if (holdsShield && frontDot > 0.24 && zone !== 'legs') {
+        dmg.healthDamage = Math.max(1, Math.round(dmg.healthDamage * 0.12));
+        dmg.armorDamage = 0;
+        const listenerPos = { x: this.localPlayer.x, y: this.localPlayer.y + 1.6, z: this.localPlayer.z };
+        this.sound.playShieldRicochet(
+          victim.id === this.localPlayer.id ? null : listenerPos,
+          { x: victim.x, y: victim.y + 1.2, z: victim.z }
+        );
+      } else if (!holdsShield && carriesShield && frontDot < -0.25 && zone === 'chest') {
+        dmg.healthDamage = Math.max(1, Math.round(dmg.healthDamage * 0.55));
+      }
+    }
 
     victim.hp = Math.max(0, victim.hp - dmg.healthDamage);
     victim.armor = Math.max(0, (victim.armor || 0) - dmg.armorDamage);
@@ -1313,6 +1426,7 @@ class CS2Dust2Game {
 
     if (victim.id === this.localPlayer.id) {
       this.setScopeLevel(0);
+      this.setNightvision(false);
     }
 
     // Drop C4 if carrier died!
@@ -1723,40 +1837,264 @@ class CS2Dust2Game {
     if (!dialog.open) dialog.showModal();
   }
 
+  getBuyItemState(item, lp) {
+    const grenCount = lp.inventory.grenades.filter((g) => g === item.id).length;
+    const totalGrens = lp.inventory.grenades.length;
+    let effectivePrice = item.price;
+    let alreadyOwned = false;
+    let statusLabel = '';
+    let canEquipOnTap = false;
+
+    if (item.id === 'knife') {
+      alreadyOwned = true;
+      canEquipOnTap = true;
+      statusLabel = lp.activeWeapon === 'knife' ? 'В руках' : 'Штатный';
+    } else if (item.id === 'c4') {
+      alreadyOwned = Boolean(lp.hasC4);
+      canEquipOnTap = Boolean(lp.hasC4);
+      statusLabel = lp.hasC4 ? (lp.activeWeapon === 'c4' ? 'В руках' : 'У вас 💣') : 'У союзника';
+    } else if (item.id === 'kevlar') {
+      alreadyOwned = lp.armor >= 100;
+      statusLabel = alreadyOwned ? 'Куплено' : `$${effectivePrice}`;
+    } else if (item.id === 'kevlar_helmet') {
+      if (lp.armor >= 100 && lp.hasHelmet) {
+        alreadyOwned = true;
+        statusLabel = 'Куплено';
+      } else if (lp.armor >= 100 && !lp.hasHelmet) {
+        effectivePrice = 350; // Classic CS 1.6 helmet-only upgrade price
+        statusLabel = `$${effectivePrice}`;
+      } else {
+        statusLabel = `$${effectivePrice}`;
+      }
+    } else if (item.id === 'defuse_kit') {
+      alreadyOwned = Boolean(lp.hasDefuser);
+      statusLabel = alreadyOwned ? 'Куплено' : `$${effectivePrice}`;
+    } else if (item.id === 'nvg') {
+      alreadyOwned = Boolean(lp.hasNVG);
+      canEquipOnTap = Boolean(lp.hasNVG);
+      statusLabel = alreadyOwned ? (this.nvgActive ? 'ПНВ: ВКЛ' : 'ПНВ: ВЫКЛ') : `$${effectivePrice}`;
+    } else if (item.id === 'flash') {
+      alreadyOwned = grenCount >= 2 || totalGrens >= 4;
+      statusLabel = grenCount >= 2 ? '2/2 Макс' : (totalGrens >= 4 ? 'Слоты 4/4' : `$${effectivePrice}${grenCount > 0 ? ` (${grenCount}/2)` : ''}`);
+    } else if (item.id === 'he' || item.id === 'smoke') {
+      alreadyOwned = grenCount >= 1 || totalGrens >= 4;
+      statusLabel = grenCount >= 1 ? 'В подсумке' : (totalGrens >= 4 ? 'Слоты 4/4' : `$${effectivePrice}`);
+    } else if (WEAPONS[item.id]) {
+      alreadyOwned = lp.inventory.primary === item.id || lp.inventory.secondary === item.id;
+      canEquipOnTap = alreadyOwned;
+      statusLabel = alreadyOwned ? (lp.activeWeapon === item.id ? 'В руках' : 'В арсенале') : `$${effectivePrice}`;
+    } else {
+      statusLabel = `$${effectivePrice}`;
+    }
+
+    const cantAfford = !alreadyOwned && !item.isStandardGear && lp.money < effectivePrice;
+    const disabled = !lp.alive || (item.id === 'c4' && !lp.hasC4) || (alreadyOwned && !canEquipOnTap) || cantAfford;
+
+    return { effectivePrice, alreadyOwned, statusLabel, cantAfford, canEquipOnTap, disabled };
+  }
+
+  buildItemStatBarsHtml(item) {
+    const wep = WEAPONS[item.id];
+    if (wep && wep.magSize > 0) {
+      const totalBurstDmg = wep.damage * (wep.pellets || 1);
+      const dmgPct = Math.min(100, Math.round((totalBurstDmg / 120) * 100));
+      const penPct = Math.min(100, Math.round((wep.armorPen || 0.5) * 100));
+      const ammoCapLabel = `${wep.magSize}/${wep.reserveAmmo}`;
+      const rpmPct = Math.min(100, Math.round((wep.rpm / 900) * 100));
+      return `
+        <div class="buy-stat-bars">
+          <div class="buy-stat-cell">
+            <span>Урон ${wep.pellets > 1 ? `${wep.damage}×${wep.pellets}` : wep.damage}</span>
+            <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${dmgPct}%"></div></div>
+          </div>
+          <div class="buy-stat-cell">
+            <span>Броня ${penPct}%</span>
+            <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${penPct}%"></div></div>
+          </div>
+          <div class="buy-stat-cell">
+            <span>Боезапас ${ammoCapLabel}</span>
+            <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${rpmPct}%"></div></div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Tactical equipment & melee stat summary bars
+    const eqMeta = {
+      knife: ['Урон 55', 65, 'Скорость 100%', 100, 'Награда $1500', 100],
+      shield: ['Защита 88%', 88, 'Бронестекло', 95, 'Удар 45', 55],
+      kevlar: ['Броня 100', 100, 'Торс/Живот', 80, 'Голова 0%', 8],
+      kevlar_helmet: ['Броня 100', 100, 'Торс + Шлем', 100, 'Защита головы', 95],
+      flash: ['Ослепление', 96, 'Радиус 34м', 88, 'Макс 2 шт.', 70],
+      he: ['Взрыв 96', 86, 'Радиус 8.5м', 78, 'Осколки', 84],
+      smoke: ['Дым 16.5с', 95, 'Радиус 4.4м', 85, 'Блок обзора', 100],
+      nvg: ['Усиление ИК', 92, 'Туннели/Тень', 95, 'Клавиша N', 100],
+      defuse_kit: ['Сапёр 5.0с', 100, 'Ускорение ×2', 100, 'Только CT', 100],
+      c4: ['Таймер 40с', 100, 'Точки А / Б', 100, 'Только T', 100]
+    }[item.id] || ['Тактика', 80, 'Снаряжение', 80, 'CS 1.6', 90];
+
+    return `
+      <div class="buy-stat-bars">
+        <div class="buy-stat-cell">
+          <span>${eqMeta[0]}</span>
+          <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${eqMeta[1]}%"></div></div>
+        </div>
+        <div class="buy-stat-cell">
+          <span>${eqMeta[2]}</span>
+          <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${eqMeta[3]}%"></div></div>
+        </div>
+        <div class="buy-stat-cell">
+          <span>${eqMeta[4]}</span>
+          <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${eqMeta[5]}%"></div></div>
+        </div>
+      </div>
+    `;
+  }
+
   renderBuyCatalog() {
     const lp = this.localPlayer;
+    const isCT = lp.team === 'CT';
+    const dialog = document.getElementById('buy-dialog');
+    dialog.classList.toggle('team-ct', isCT);
+    dialog.classList.toggle('team-t', !isCT);
+
+    const pill = document.getElementById('buy-team-pill');
+    if (pill) {
+      pill.textContent = isCT ? 'СПЕЦНАЗ · CT' : 'ТЕРРОРИСТЫ · T';
+      pill.className = `buy-team-header-pill ${isCT ? 'ct' : 't'}`;
+    }
+
+    const titleEl = document.getElementById('buy-dialog-title');
+    if (titleEl) {
+      titleEl.textContent = isCT
+        ? 'Арсенал Спецназа (Counter-Strike 1.6)'
+        : 'Оружейный склад Террористов (Counter-Strike 1.6)';
+    }
+
+    const nvgBtn = document.getElementById('buy-nvg-toggle-btn');
+    if (nvgBtn) {
+      nvgBtn.hidden = !lp.hasNVG;
+      nvgBtn.textContent = `ПНВ (N): ${this.nvgActive ? 'ВКЛ' : 'ВЫКЛ'}`;
+      nvgBtn.classList.toggle('nvg-on', this.nvgActive);
+    }
+
     document.getElementById('buy-dialog-money').textContent = `$${lp.money}`;
     const msgEl = document.getElementById('buy-feedback-msg');
     if (!lp.alive) {
       msgEl.textContent = 'Вы погибли в этом раунде — закупка откроется в начале следующего раунда.';
-    } else if (!msgEl.textContent.startsWith('Приобретено:')) {
+    } else if (
+      !msgEl.textContent.startsWith('Приобретено:') &&
+      !msgEl.textContent.startsWith('Экипировано:') &&
+      !msgEl.textContent.startsWith('ПНВ ')
+    ) {
       msgEl.textContent = '';
     }
+
+    // Strict CS 1.6 team arsenal filtering: shared ('ANY') + team-exclusive ('CT' or 'T')
+    const teamItems = BUY_CATALOG.filter((item) => item.team === 'ANY' || item.team === lp.team);
+
+    // 1. Render Left Column Weapon-Category Menu
+    const navEl = document.getElementById('buy-categories-nav');
+    if (navEl) {
+      navEl.innerHTML = '';
+      for (const cat of BUY_CATEGORIES) {
+        const count = cat.id === 'all'
+          ? teamItems.length
+          : teamItems.filter((it) => it.categoryId === cat.id).length;
+
+        const cBtn = document.createElement('button');
+        cBtn.type = 'button';
+        cBtn.className = `buy-cat-btn${this.activeBuyCategory === cat.id ? ' active' : ''}`;
+        cBtn.dataset.catId = cat.id;
+        cBtn.innerHTML = `
+          <span class="buy-cat-left">
+            <span class="buy-cat-key">${cat.hotkey}</span>
+            <span>${this.escapeHtml(cat.name)}</span>
+          </span>
+          <span class="buy-cat-count">${count}</span>
+        `;
+        cBtn.addEventListener('click', () => {
+          this.activeBuyCategory = cat.id;
+          this.sound.playUiTone(620, 0.035);
+          this.renderBuyCatalog();
+        });
+        navEl.appendChild(cBtn);
+      }
+    }
+
+    // 2. Render Left Column Current Loadout Summary
+    const summaryEl = document.getElementById('buy-loadout-summary');
+    if (summaryEl) {
+      const pName = lp.inventory.primary ? (WEAPONS[lp.inventory.primary]?.shortName || lp.inventory.primary) : 'Нет';
+      const sName = lp.inventory.secondary ? (WEAPONS[lp.inventory.secondary]?.shortName || lp.inventory.secondary) : 'Нет';
+      const armorTxt = lp.armor > 0 ? (lp.hasHelmet ? `${lp.armor} + Шлем` : `${lp.armor}`) : 'Нет';
+      const gearParts = [];
+      if (lp.hasDefuser) gearParts.push('Сапёр');
+      if (lp.hasNVG) gearParts.push('ПНВ');
+      if (lp.hasC4) gearParts.push('Бомба C4');
+      const grenTxt = lp.inventory.grenades.length
+        ? lp.inventory.grenades.map((g) => (g === 'he' ? 'HE' : g === 'flash' ? 'Flash' : 'Smoke')).join(', ')
+        : 'Нет';
+
+      summaryEl.innerHTML = `
+        <div class="buy-loadout-title">ВАШЕ СНАРЯЖЕНИЕ</div>
+        <div class="buy-loadout-row"><span>Основное:</span><strong>${this.escapeHtml(pName)}</strong></div>
+        <div class="buy-loadout-row"><span>Пистолет:</span><strong>${this.escapeHtml(sName)}</strong></div>
+        <div class="buy-loadout-row"><span>Броня:</span><strong>${this.escapeHtml(armorTxt)}</strong></div>
+        <div class="buy-loadout-row"><span>Гранаты:</span><strong>${this.escapeHtml(grenTxt)}</strong></div>
+        <div class="buy-loadout-row"><span>Спецсредства:</span><strong>${this.escapeHtml(gearParts.join(', ') || 'Штатный нож')}</strong></div>
+      `;
+    }
+
+    // 3. Render Category Title & Right 3-Column Detailed Weapon Cards
+    const activeCatObj = BUY_CATEGORIES.find((c) => c.id === this.activeBuyCategory) || BUY_CATEGORIES[0];
+    const catHeading = document.getElementById('buy-category-heading');
+    if (catHeading) {
+      catHeading.textContent = `${activeCatObj.name} · ${isCT ? 'Спецназ (CT)' : 'Террористы (T)'}`;
+    }
+
+    const visibleItems = this.activeBuyCategory === 'all'
+      ? teamItems
+      : teamItems.filter((it) => it.categoryId === this.activeBuyCategory);
+
     const container = document.getElementById('buy-items-container');
     container.innerHTML = '';
 
-    for (const item of BUY_CATALOG) {
-      if (item.team !== 'ANY' && item.team !== lp.team) continue;
+    for (const item of visibleItems) {
+      const st = this.getBuyItemState(item, lp);
+      const wep = WEAPONS[item.id];
+      const iconUrl = getWeaponShopIcon(item.id, lp.team);
+
+      const badgeClass = item.team === 'CT' ? 'only-ct' : (item.team === 'T' ? 'only-t' : 'shared');
+      const badgeLabel = item.team === 'CT' ? 'Только CT' : (item.team === 'T' ? 'Только T' : 'Общее');
+      const priceClass = st.alreadyOwned ? 'owned' : (st.cantAfford ? 'cant-afford' : '');
+      const caliberLabel = wep?.caliber || item.category;
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'buy-card';
-      const cantAfford = lp.money < item.price;
-      const alreadyOwned =
-        (item.id === 'kevlar' && lp.armor >= 100) ||
-        (item.id === 'kevlar_helmet' && lp.armor >= 100 && lp.hasHelmet) ||
-        (item.id === 'defuse_kit' && lp.hasDefuser) ||
-        (lp.inventory.primary === item.id) ||
-        (lp.inventory.secondary === item.id);
+      btn.className = `buy-card${st.alreadyOwned ? ' owned-card' : ''}`;
+      btn.dataset.itemId = item.id;
+      btn.disabled = st.disabled;
 
-      btn.disabled = !lp.alive || cantAfford || alreadyOwned;
       btn.innerHTML = `
-        <div class="buy-card-top">
-          <span>${item.name}</span>
-          <span class="buy-price">${alreadyOwned ? 'Куплено' : '$' + item.price}</span>
+        <div class="buy-card-head">
+          <div>
+            <div class="buy-official-name">${this.escapeHtml(item.officialName || item.name)}</div>
+            <div class="buy-proto-line">
+              <span class="buy-proto-tag">(${this.escapeHtml(item.protoName || wep?.proto || item.id)})</span>
+              <span class="buy-team-badge ${badgeClass}">${badgeLabel}</span>
+            </div>
+          </div>
+          <span class="buy-price ${priceClass}">${this.escapeHtml(st.statusLabel)}</span>
         </div>
-        <div style="font-size:0.7rem; color:var(--accent-amber);">${item.category}</div>
-        <div class="buy-desc">${item.desc}</div>
+
+        <div class="buy-icon-stage">
+          <img class="buy-icon-img" src="${iconUrl}" alt="${this.escapeHtml(item.name)}" loading="eager" />
+          <span class="buy-caliber-chip">${this.escapeHtml(caliberLabel)}</span>
+        </div>
+
+        ${this.buildItemStatBarsHtml(item)}
+        <div class="buy-desc">${this.escapeHtml(item.desc)}</div>
       `;
 
       btn.addEventListener('click', () => this.purchaseItem(item));
@@ -1766,31 +2104,58 @@ class CS2Dust2Game {
 
   purchaseItem(item) {
     const lp = this.localPlayer;
-    if (lp.money < item.price) return;
+    if (!lp.alive) return;
+    const st = this.getBuyItemState(item, lp);
+
+    // Clicking an already owned weapon, knife, C4, or NVG equips/toggles it immediately
+    if (st.alreadyOwned && st.canEquipOnTap) {
+      if (item.id === 'nvg') {
+        this.toggleNightvision();
+        document.getElementById('buy-feedback-msg').textContent = `ПНВ ${this.nvgActive ? 'включён' : 'выключен'} (клавиша N)`;
+      } else {
+        this.equipViewmodel(item.id);
+        this.sound.playUiTone(680, 0.05);
+        document.getElementById('buy-feedback-msg').textContent = `Экипировано: ${item.name}`;
+      }
+      this.updateSlotButtonsUI();
+      this.renderBuyCatalog();
+      return;
+    }
+
+    if (st.alreadyOwned || lp.money < st.effectivePrice) return;
 
     if (['he', 'flash', 'smoke'].includes(item.id)) {
-      if (lp.inventory.grenades.length >= 4) {
-        document.getElementById('buy-feedback-msg').textContent = 'Максимум 4 гранаты в снаряжении.';
+      const sameCount = lp.inventory.grenades.filter((g) => g === item.id).length;
+      const maxSame = item.id === 'flash' ? 2 : 1;
+      if (sameCount >= maxSame || lp.inventory.grenades.length >= 4) {
+        document.getElementById('buy-feedback-msg').textContent = 'Достигнут лимит гранат данного типа.';
         return;
       }
-      lp.money -= item.price;
+      lp.money -= st.effectivePrice;
       lp.inventory.grenades.push(item.id);
     } else if (item.id === 'kevlar') {
-      lp.money -= item.price;
+      lp.money -= st.effectivePrice;
       lp.armor = 100;
     } else if (item.id === 'kevlar_helmet') {
-      lp.money -= item.price;
+      lp.money -= st.effectivePrice;
       lp.armor = 100;
       lp.hasHelmet = true;
     } else if (item.id === 'defuse_kit') {
-      lp.money -= item.price;
+      lp.money -= st.effectivePrice;
       lp.hasDefuser = true;
+    } else if (item.id === 'nvg') {
+      lp.money -= st.effectivePrice;
+      lp.hasNVG = true;
+      this.setNightvision(true);
+      this.sound.playNightvisionToggle(true);
     } else if (WEAPONS[item.id]) {
       const wep = WEAPONS[item.id];
-      lp.money -= item.price;
+      lp.money -= st.effectivePrice;
       lp.inventory[wep.slot] = wep.id;
-      lp.ammo[wep.id] = wep.magSize;
-      lp.reserve[wep.id] = wep.reserveAmmo;
+      if (wep.magSize > 0) {
+        lp.ammo[wep.id] = wep.magSize;
+        lp.reserve[wep.id] = wep.reserveAmmo;
+      }
       this.equipViewmodel(wep.id);
     }
 
@@ -1808,6 +2173,9 @@ class CS2Dust2Game {
           armor: lp.armor,
           hasHelmet: lp.hasHelmet,
           hasDefuser: lp.hasDefuser,
+          hasNVG: lp.hasNVG,
+          primary: lp.inventory.primary,
+          secondary: lp.inventory.secondary,
           activeWeapon: lp.activeWeapon
         }
       });
@@ -1905,6 +2273,11 @@ class CS2Dust2Game {
         clientChar.armor = action.armor;
         clientChar.hasHelmet = action.hasHelmet;
         clientChar.hasDefuser = action.hasDefuser;
+        clientChar.hasNVG = Boolean(action.hasNVG);
+        if (clientChar.inventory) {
+          if (action.primary !== undefined) clientChar.inventory.primary = action.primary;
+          if (action.secondary !== undefined) clientChar.inventory.secondary = action.secondary;
+        }
         clientChar.activeWeapon = action.activeWeapon;
         break;
       }

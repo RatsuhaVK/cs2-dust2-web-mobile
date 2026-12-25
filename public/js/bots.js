@@ -231,8 +231,13 @@ export function createBotEntity(index, team) {
 }
 
 export function botPerformBuy(bot, difficultyIdx) {
-  // Smart CS2 round economy buy
-  if (bot.money >= 1000 && (!bot.hasHelmet || bot.armor < 60)) {
+  const isCT = bot.team === 'CT';
+
+  // 1. Armor & Helmet (CS 1.6 economy: $1000 Kevlar+Helmet, $350 Helmet upgrade, $650 Kevlar)
+  if (bot.armor >= 100 && !bot.hasHelmet && bot.money >= 1350) {
+    bot.money -= 350;
+    bot.hasHelmet = true;
+  } else if (bot.money >= 1000 && (!bot.hasHelmet || bot.armor < 60)) {
     bot.money -= 1000;
     bot.armor = 100;
     bot.hasHelmet = true;
@@ -241,37 +246,75 @@ export function botPerformBuy(bot, difficultyIdx) {
     bot.armor = 100;
   }
 
-  if (bot.team === 'CT' && !bot.hasDefuser && bot.money >= 1400) {
-    bot.money -= 400;
+  // 2. CT Defuse Kit ($200 in CS 1.6)
+  if (isCT && !bot.hasDefuser && bot.money >= 1200) {
+    bot.money -= 200;
     bot.hasDefuser = true;
   }
 
+  // 3. Primary & Secondary Team-Specific CS 1.6 Arsenal
   if (!bot.inventory.primary) {
-    if (difficultyIdx >= 3 && bot.money >= 4750 && Math.random() < 0.24) {
-      bot.money -= 4750;
-      bot.inventory.primary = 'awp';
-    } else if (bot.team === 'T' && bot.money >= 2700) {
-      bot.money -= 2700;
-      bot.inventory.primary = 'ak47';
-    } else if (bot.team === 'CT' && bot.money >= 2900) {
-      bot.money -= 2900;
-      bot.inventory.primary = 'm4a1s';
-    } else if (bot.money >= 1700 && Math.random() < 0.35) {
-      bot.money -= 1700;
-      bot.inventory.primary = 'ssg08';
-    } else if (bot.money >= 1250) {
-      bot.money -= 1250;
-      bot.inventory.primary = 'mp9';
-    } else if (bot.money >= 700 && bot.inventory.secondary !== 'deagle' && difficultyIdx >= 2) {
-      bot.money -= 700;
-      bot.inventory.secondary = 'deagle';
+    const roll = Math.random();
+    const buyPrimary = (id) => {
+      const w = WEAPONS[id];
+      if (!w || bot.money < w.price) return false;
+      bot.money -= w.price;
+      bot.inventory.primary = id;
+      return true;
+    };
+
+    if (bot.money >= 5750 && roll < 0.08) {
+      buyPrimary('m249');
+    } else if (difficultyIdx >= 3 && bot.money >= 5000 && roll < 0.14) {
+      buyPrimary(isCT ? 'sg550' : 'g3sg1');
+    } else if (difficultyIdx >= 2 && bot.money >= 4750 && roll < 0.24) {
+      buyPrimary('awp');
+    } else if (bot.money >= 3500 && roll < 0.34) {
+      buyPrimary(isCT ? 'aug' : 'sg552');
+    } else if (isCT && bot.money >= 3100) {
+      buyPrimary('m4a1s');
+    } else if (!isCT && bot.money >= 2500) {
+      buyPrimary('ak47');
+    } else if (bot.money >= 3000 && roll < 0.22) {
+      buyPrimary('xm1014');
+    } else if (bot.money >= 2750 && roll < 0.25) {
+      buyPrimary('ssg08');
+    } else if (bot.money >= 2350 && roll < 0.35) {
+      buyPrimary('p90');
+    } else if (isCT && bot.money >= 2250) {
+      buyPrimary('famas');
+    } else if (!isCT && bot.money >= 2000) {
+      buyPrimary('galil');
+    } else if (bot.money >= 1700) {
+      buyPrimary(roll < 0.32 ? 'm3' : 'ump45');
+    } else if (bot.money >= 1500) {
+      buyPrimary('mp5');
+    } else if (!isCT && bot.money >= 1400) {
+      buyPrimary('mac10');
+    } else if (isCT && bot.money >= 1250) {
+      buyPrimary('tmp');
+    }
+
+    // Eco / Pistol-round upgrade
+    if (!bot.inventory.primary && difficultyIdx >= 1) {
+      const secPick = (!isCT && bot.money >= 800 && roll < 0.42)
+        ? 'elite'
+        : (isCT && bot.money >= 750 && roll < 0.42)
+          ? 'fiveseven'
+          : (bot.money >= 650 && roll < 0.78)
+            ? 'deagle'
+            : (bot.money >= 600 ? 'p228' : null);
+      if (secPick && WEAPONS[secPick] && bot.inventory.secondary !== secPick) {
+        bot.money -= WEAPONS[secPick].price;
+        bot.inventory.secondary = secPick;
+      }
     }
   }
 
   // Refill magazines
   for (const slot of ['primary', 'secondary']) {
     const wid = bot.inventory[slot];
-    if (wid && WEAPONS[wid]) {
+    if (wid && WEAPONS[wid] && WEAPONS[wid].magSize > 0) {
       bot.ammo[wid] = WEAPONS[wid].magSize;
       bot.reserve[wid] = WEAPONS[wid].reserveAmmo;
     }

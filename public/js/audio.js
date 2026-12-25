@@ -59,32 +59,54 @@ export class SoundEngine {
 
     const now = this.ctx.currentTime;
 
-    if (weaponId === 'knife') {
+    if (weaponId === 'knife' || weaponId === 'shield') {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(1900, now);
-      filter.frequency.exponentialRampToValueAtTime(650, now + 0.11);
-      filter.Q.value = 2.5;
+      filter.frequency.setValueAtTime(weaponId === 'shield' ? 950 : 1900, now);
+      filter.frequency.exponentialRampToValueAtTime(weaponId === 'shield' ? 280 : 650, now + 0.13);
+      filter.Q.value = 2.2;
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.28 * att, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      gain.gain.setValueAtTime(0.30 * att, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       src.connect(filter).connect(gain).connect(this.masterGain);
       src.start(now);
-      src.stop(now + 0.13);
+      src.stop(now + 0.15);
       return;
     }
 
     const profiles = {
-      ak47:   { freq: 820,  endFreq: 190, dur: 0.22, punch: 155, gain: 0.72, silenced: false },
-      m4a1s:  { freq: 2200, endFreq: 700, dur: 0.11, punch: 240, gain: 0.36, silenced: true },
-      awp:    { freq: 520,  endFreq: 85,  dur: 0.52, punch: 95,  gain: 0.95, silenced: false },
-      ssg08:  { freq: 950,  endFreq: 210, dur: 0.27, punch: 140, gain: 0.70, silenced: false },
-      deagle: { freq: 680,  endFreq: 140, dur: 0.31, punch: 125, gain: 0.82, silenced: false },
-      mp9:    { freq: 1350, endFreq: 380, dur: 0.13, punch: 195, gain: 0.50, silenced: false },
-      glock:  { freq: 1450, endFreq: 420, dur: 0.12, punch: 210, gain: 0.46, silenced: false },
-      usps:   { freq: 2450, endFreq: 820, dur: 0.09, punch: 260, gain: 0.33, silenced: true }
+      // Pistols
+      glock:     { freq: 1450, endFreq: 420, dur: 0.12, punch: 210, gain: 0.46, silenced: false },
+      usps:      { freq: 2450, endFreq: 820, dur: 0.09, punch: 260, gain: 0.33, silenced: true },
+      p228:      { freq: 1280, endFreq: 360, dur: 0.14, punch: 190, gain: 0.52, silenced: false },
+      deagle:    { freq: 680,  endFreq: 140, dur: 0.31, punch: 125, gain: 0.84, silenced: false },
+      elite:     { freq: 1380, endFreq: 390, dur: 0.13, punch: 205, gain: 0.54, silenced: false },
+      fiveseven: { freq: 1620, endFreq: 470, dur: 0.12, punch: 225, gain: 0.50, silenced: false },
+      // Shotguns
+      m3:        { freq: 560,  endFreq: 110, dur: 0.38, punch: 92,  gain: 0.90, silenced: false, pumpDelay: 0.34 },
+      xm1014:    { freq: 640,  endFreq: 135, dur: 0.27, punch: 108, gain: 0.80, silenced: false },
+      // SMGs
+      mac10:     { freq: 1420, endFreq: 410, dur: 0.11, punch: 195, gain: 0.52, silenced: false },
+      tmp:       { freq: 2550, endFreq: 920, dur: 0.08, punch: 270, gain: 0.29, silenced: true },
+      mp5:       { freq: 1260, endFreq: 350, dur: 0.13, punch: 185, gain: 0.53, silenced: false },
+      mp9:       { freq: 1350, endFreq: 380, dur: 0.13, punch: 195, gain: 0.50, silenced: false },
+      ump45:     { freq: 1060, endFreq: 280, dur: 0.16, punch: 165, gain: 0.58, silenced: false },
+      p90:       { freq: 1560, endFreq: 460, dur: 0.11, punch: 215, gain: 0.50, silenced: false },
+      // Rifles & Snipers
+      galil:     { freq: 920,  endFreq: 230, dur: 0.19, punch: 162, gain: 0.66, silenced: false },
+      famas:     { freq: 1040, endFreq: 260, dur: 0.17, punch: 175, gain: 0.62, silenced: false },
+      ak47:      { freq: 820,  endFreq: 190, dur: 0.22, punch: 155, gain: 0.72, silenced: false },
+      m4a1s:     { freq: 2200, endFreq: 700, dur: 0.11, punch: 240, gain: 0.38, silenced: true },
+      ssg08:     { freq: 950,  endFreq: 210, dur: 0.27, punch: 140, gain: 0.72, silenced: false },
+      sg552:     { freq: 890,  endFreq: 215, dur: 0.20, punch: 160, gain: 0.68, silenced: false },
+      aug:       { freq: 960,  endFreq: 240, dur: 0.19, punch: 168, gain: 0.65, silenced: false },
+      sg550:     { freq: 870,  endFreq: 195, dur: 0.26, punch: 135, gain: 0.74, silenced: false },
+      awp:       { freq: 520,  endFreq: 85,  dur: 0.52, punch: 95,  gain: 0.96, silenced: false },
+      g3sg1:     { freq: 760,  endFreq: 170, dur: 0.29, punch: 122, gain: 0.78, silenced: false },
+      // Machine Gun
+      m249:      { freq: 790,  endFreq: 180, dur: 0.23, punch: 142, gain: 0.78, silenced: false }
     };
     const p = profiles[weaponId] || profiles.ak47;
 
@@ -116,6 +138,62 @@ export class SoundEngine {
     osc.connect(oGain).connect(this.masterGain);
     osc.start(now);
     osc.stop(now + Math.min(0.16, p.dur));
+
+    // Classic M3 pump-action shell rack clack-clack
+    if (p.pumpDelay) {
+      [p.pumpDelay, p.pumpDelay + 0.11].forEach((off, idx) => {
+        const rack = this.ctx.createOscillator();
+        rack.type = 'square';
+        rack.frequency.setValueAtTime(idx === 0 ? 440 : 620, now + off);
+        const rg = this.ctx.createGain();
+        rg.gain.setValueAtTime(0.09 * att, now + off);
+        rg.gain.exponentialRampToValueAtTime(0.001, now + off + 0.05);
+        rack.connect(rg).connect(this.masterGain);
+        rack.start(now + off);
+        rack.stop(now + off + 0.055);
+      });
+    }
+  }
+
+  playNightvisionToggle(turnOn = true) {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    if (turnOn) {
+      osc.frequency.setValueAtTime(1100, now);
+      osc.frequency.exponentialRampToValueAtTime(4200, now + 0.28);
+    } else {
+      osc.frequency.setValueAtTime(2800, now);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 0.18);
+    }
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (turnOn ? 0.32 : 0.2));
+    osc.connect(gain).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + (turnOn ? 0.34 : 0.22));
+  }
+
+  playShieldRicochet(listenerPos = null, sourcePos = null) {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+    const att = this.attenuate(listenerPos, sourcePos, 55);
+    if (att <= 0.02) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(2400 + Math.random() * 500, now);
+    osc.frequency.exponentialRampToValueAtTime(780, now + 0.11);
+    gain.gain.setValueAtTime(0.24 * att, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.13);
   }
 
   playFootstep(listenerPos = null, sourcePos = null) {
