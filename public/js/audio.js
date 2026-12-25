@@ -243,4 +243,72 @@ export class SoundEngine {
     osc.start(now);
     osc.stop(now + dur + 0.01);
   }
+
+  playDoorSound(opening = true, listenerPos = null, sourcePos = null) {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx || !this.noiseBuffer) return;
+
+    const att = this.attenuate(listenerPos, sourcePos, 42);
+    if (att <= 0.015) return;
+
+    const now = this.ctx.currentTime;
+
+    // 1. Futuristic proximity scanner chime / magnetic lock release
+    const chime = this.ctx.createOscillator();
+    const cGain = this.ctx.createGain();
+    chime.type = 'sine';
+    if (opening) {
+      chime.frequency.setValueAtTime(860, now);
+      chime.frequency.exponentialRampToValueAtTime(1520, now + 0.09);
+    } else {
+      chime.frequency.setValueAtTime(620, now);
+      chime.frequency.exponentialRampToValueAtTime(340, now + 0.11);
+    }
+    cGain.gain.setValueAtTime(0.14 * att, now);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    chime.connect(cGain).connect(this.masterGain);
+    chime.start(now);
+    chime.stop(now + 0.15);
+
+    // 2. Magnetic rail servo motor sweep
+    const servo = this.ctx.createOscillator();
+    const sFilter = this.ctx.createBiquadFilter();
+    const sGain = this.ctx.createGain();
+    servo.type = 'sawtooth';
+    sFilter.type = 'bandpass';
+    sFilter.Q.value = 3.0;
+    if (opening) {
+      servo.frequency.setValueAtTime(120, now + 0.04);
+      servo.frequency.exponentialRampToValueAtTime(245, now + 0.34);
+      servo.frequency.exponentialRampToValueAtTime(105, now + 0.62);
+      sFilter.frequency.setValueAtTime(340, now + 0.04);
+      sFilter.frequency.exponentialRampToValueAtTime(980, now + 0.42);
+    } else {
+      servo.frequency.setValueAtTime(195, now + 0.03);
+      servo.frequency.exponentialRampToValueAtTime(82, now + 0.58);
+      sFilter.frequency.setValueAtTime(740, now + 0.03);
+      sFilter.frequency.exponentialRampToValueAtTime(210, now + 0.58);
+    }
+    sGain.gain.setValueAtTime(0.001, now + 0.03);
+    sGain.gain.linearRampToValueAtTime(0.12 * att, now + 0.14);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.64);
+    servo.connect(sFilter).connect(sGain).connect(this.masterGain);
+    servo.start(now + 0.03);
+    servo.stop(now + 0.66);
+
+    // 3. Pneumatic pressure hiss
+    const hiss = this.ctx.createBufferSource();
+    hiss.buffer = this.noiseBuffer;
+    const hFilter = this.ctx.createBiquadFilter();
+    hFilter.type = 'bandpass';
+    hFilter.frequency.setValueAtTime(opening ? 2300 : 1450, now + 0.04);
+    hFilter.frequency.exponentialRampToValueAtTime(opening ? 760 : 460, now + 0.52);
+    hFilter.Q.value = 1.5;
+    const hGain = this.ctx.createGain();
+    hGain.gain.setValueAtTime(0.11 * att, now + 0.04);
+    hGain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    hiss.connect(hFilter).connect(hGain).connect(this.masterGain);
+    hiss.start(now + 0.04, 0, 0.56);
+  }
 }

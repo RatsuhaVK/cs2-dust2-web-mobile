@@ -13,7 +13,7 @@ import {
   raycastCharacters,
   sampleSupportingFloor
 } from './physics-weapons.js';
-import { buildDust2Map, getDust2Callout } from './map-dust2.js';
+import { buildDust2Map, getDust2Callout, updateDust2Doors, resetDust2Doors } from './map-dust2.js';
 import { buildWeaponMesh, createSoldierMesh, preloadCharacterModels, updateSoldierPose } from './models.js';
 import { createBotEntity, botPerformBuy, computeBotInput } from './bots.js';
 import { TouchControlsAndEditor } from './hud-editor.js';
@@ -951,6 +951,7 @@ class CS2Dust2Game {
     this.droppedC4 = null;
     this.worldC4Mesh.visible = false;
     this.clearSmokes();
+    resetDust2Doors(this.world);
 
     this.reconcileBotCounts();
 
@@ -1965,6 +1966,7 @@ class CS2Dust2Game {
         this.bomb.defused = false;
         this.worldC4Mesh.visible = false;
         this.clearSmokes();
+        resetDust2Doors(this.world);
         this.resetCharacterLoadoutIfDead(this.localPlayer, false);
         this.spawnEntityAtTeamBase(this.localPlayer, 1);
         this.equipViewmodel(this.localPlayer.activeWeapon);
@@ -2109,6 +2111,7 @@ class CS2Dust2Game {
   }
 
   spawnBulletDecal(pt, normal, hitTag = 'wall') {
+    if (hitTag === 'door') return;
     const isGlass = hitTag === 'glass_wall' || hitTag === 'glass_rail';
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(isGlass ? 0.16 : 0.13, isGlass ? 0.16 : 0.13),
@@ -2262,6 +2265,20 @@ class CS2Dust2Game {
       ctx.fillRect(rx, rz, rwW, rwH);
     }
 
+    // Draw live automatic futuristic doors on radar (Amber when sealed, Neon Cyan when sliding/open)
+    if (this.world.doors) {
+      for (const door of this.world.doors) {
+        ctx.fillStyle = door.lightMix > 0.35 ? 'rgba(0, 240, 255, 0.95)' : 'rgba(255, 165, 48, 0.92)';
+        for (const s of [door.leftSolid, door.rightSolid]) {
+          const sx = (s.minX - px) * scale;
+          const sz = (s.minZ - pz) * scale;
+          const sw = Math.max(1.5, (s.maxX - s.minX) * scale);
+          const sh = Math.max(1.5, (s.maxZ - s.minZ) * scale);
+          ctx.fillRect(sx, sz, sw, sh);
+        }
+      }
+    }
+
     // Bombsite A & B markers
     for (const key of ['A', 'B']) {
       const bs = this.world.bombsites[key].center;
@@ -2388,6 +2405,7 @@ class CS2Dust2Game {
       this.camera.position.set(Math.cos(t) * 32, 13.8, Math.sin(t) * 32);
       this.camera.lookAt(3, 2.4, -9);
       if (this.viewWeaponMesh) this.viewWeaponMesh.visible = false;
+      updateDust2Doors(this.world, [], dt, nowMs * 0.001, null);
       this.renderer.render(this.scene, this.camera);
       requestAnimationFrame((nt) => this.loop(nt));
       return;
@@ -2418,6 +2436,15 @@ class CS2Dust2Game {
       }
       this.reloadEndsAt = 0;
     }
+
+    // 2b. Update Automatic Dual-Sided Futuristic Doors & Dynamic Colliders for All Players & Bots
+    updateDust2Doors(
+      this.world,
+      this.getAllCharacters(),
+      dt,
+      nowMs * 0.001,
+      (opening, doorPos) => this.sound.playDoorSound(opening, this.localPlayer, doorPos)
+    );
 
     // 3. Local Player Physics & Automatic Weapon Firing
     const lp = this.localPlayer;

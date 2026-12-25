@@ -320,29 +320,103 @@ export function createDust2Materials() {
     ctx.fillText('C4-HZ', 20, 26);
   });
 
-  // 8. Classic CS 1.2 Heavy Double Doors (Pixelated rusted wood/steel WAD doors)
+  // 8. Futuristic Neo-Brutalist Titanium Blast Door WAD Panel (Crisp CS 1.2 GoldSrc Pixel Art)
   const dustDoor = createWadTexture(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#734d2d';
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#4f5b6e');
+    grad.addColorStop(0.5, '#3e4859');
+    grad.addColorStop(1, '#2f3746');
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#482d17';
-    for (let x = 16; x < w; x += 16) {
-      ctx.fillRect(x, 0, 2, h);
+
+    // Pixelated GoldSrc titanium dither grain
+    for (let i = 0; i < 650; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(205,230,255,0.08)' : 'rgba(10,14,22,0.16)';
+      ctx.fillRect(Math.floor(rng() * w), Math.floor(rng() * h), 2, 1);
     }
-    // Heavy iron horizontal straps + pixel rivets
-    ctx.fillStyle = '#2a3038';
-    ctx.fillRect(0, 20, w, 14);
-    ctx.fillRect(0, h - 34, w, 14);
-    ctx.fillStyle = '#00e5ff';
-    ctx.fillRect(0, 19, w, 1);
-    ctx.fillStyle = '#9aa5b1';
-    for (let x = 8; x < w; x += 16) {
-      ctx.fillRect(x, 25, 4, 4);
-      ctx.fillRect(x, h - 29, 4, 4);
+
+    // Recessed upper & lower armored tactical bays
+    ctx.fillStyle = '#343e4d';
+    ctx.fillRect(10, 10, w - 20, 46);
+    ctx.fillRect(10, 72, w - 20, 46);
+
+    ctx.strokeStyle = '#181e28';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(10, 10, w - 20, 46);
+    ctx.strokeRect(10, 72, w - 20, 46);
+
+    // Crisp GoldSrc WAD bevel highlights
+    ctx.strokeStyle = 'rgba(185, 225, 255, 0.26)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(12, 12, w - 24, 42);
+    ctx.strokeRect(12, 74, w - 24, 42);
+
+    // Central horizontal reinforcement rib + cyber micro-conduit
+    ctx.fillStyle = '#1e2531';
+    ctx.fillRect(4, 60, w - 8, 8);
+    ctx.fillStyle = 'rgba(0, 240, 255, 0.45)';
+    ctx.fillRect(8, 63, w - 16, 2);
+
+    // Pixel hex bolts at armor bay corners
+    ctx.fillStyle = '#9aa8ba';
+    for (const bx of [16, w - 19]) {
+      for (const by of [16, 48, 78, 110]) {
+        ctx.fillRect(bx, by, 3, 3);
+      }
     }
-    ctx.strokeStyle = '#1f140b';
+
+    ctx.strokeStyle = '#141922';
     ctx.lineWidth = 3;
     ctx.strokeRect(1, 1, w - 2, h - 2);
   });
+
+  // 8b. Matte Dark Titanium Portal Frame WAD Texture
+  const doorFrameTex = createWadTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#29313e';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#171c25';
+    for (let y = 16; y < h; y += 32) {
+      ctx.fillRect(0, y, w, 3);
+    }
+    ctx.strokeStyle = 'rgba(180, 215, 250, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = '#7e8ea3';
+    for (let y = 8; y < h; y += 32) {
+      ctx.fillRect(8, y, 5, 3);
+      ctx.fillRect(w - 13, y, 5, 3);
+    }
+  });
+
+  // 8c. Translucent Cyber Holographic Scanline & Chevron Energy Curtain WAD Texture
+  const holoCurtainTex = createWadTexture(128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, 'rgba(0, 240, 255, 0.62)');
+    g.addColorStop(0.22, 'rgba(0, 240, 255, 0.16)');
+    g.addColorStop(0.5, 'rgba(0, 240, 255, 0.06)');
+    g.addColorStop(0.78, 'rgba(0, 240, 255, 0.16)');
+    g.addColorStop(1, 'rgba(0, 240, 255, 0.62)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // Crisp GoldSrc horizontal scanlines
+    ctx.fillStyle = 'rgba(150, 252, 255, 0.34)';
+    for (let y = 0; y < h; y += 4) {
+      ctx.fillRect(0, y, w, 1);
+    }
+
+    // Holographic chevron grid lines
+    ctx.strokeStyle = 'rgba(0, 245, 255, 0.38)';
+    ctx.lineWidth = 1.5;
+    for (let y = -h; y < h * 2; y += 20) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w * 0.5, y + 14);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+  }, 1, 1, true);
 
   // 9. Dark Tunnel Structural Ribbed Concrete
   const tunnelStone = createWadTexture(128, 128, (ctx, w, h) => {
@@ -381,6 +455,9 @@ export function createDust2Materials() {
     crate: new THREE.MeshLambertMaterial({ map: woodCrate }),
     metalCrate: new THREE.MeshLambertMaterial({ map: metalCrate }),
     door: new THREE.MeshLambertMaterial({ map: dustDoor }),
+    doorFrame: new THREE.MeshLambertMaterial({ map: doorFrameTex }),
+    doorDarkTrim: new THREE.MeshLambertMaterial({ color: 0x1e2531 }),
+    holoCurtainTex,
     tunnel: new THREE.MeshLambertMaterial({ map: tunnelStone }),
     blueCar: new THREE.MeshLambertMaterial({ color: 0x1e64b4 }),
     bombsiteDecal: new THREE.MeshBasicMaterial({
@@ -628,6 +705,7 @@ export function buildDust2Map(scene) {
     defaultFloorY: -4.5,
     solids: [],
     ramps: [],
+    doors: [],
     bombsites: {
       A: { name: 'A', minX: 22, maxX: 40, minZ: -44, maxZ: -28, y: 2.6, center: { x: 30.5, y: 2.6, z: -35.5 } },
       B: { name: 'B', minX: -43, maxX: -25, minZ: -43, maxZ: -27, y: 0.0, center: { x: -34.0, y: 0.0, z: -35.0 } }
@@ -795,33 +873,374 @@ export function buildDust2Map(scene) {
     }
   }
 
-  function addDoubleDoors(cx, cz, floorY, rotY, gapWidth = 1.08) {
-    const leafW = 1.56;
-    const leafH = 3.35;
-    const leafT = 0.22;
-
-    for (const side of [-1, 1]) {
-      const offset = side * (gapWidth * 0.5 + leafW * 0.5);
-      const angle = rotY + side * 0.34;
-      const lx = cx + Math.cos(rotY) * offset;
-      const lz = cz - Math.sin(rotY) * offset;
-
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, leafT), mats.door);
-      mesh.position.set(lx, floorY + leafH / 2, lz);
-      mesh.rotation.y = angle;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mapGroup.add(mesh);
-
-      const halfX = Math.abs(Math.cos(angle)) * (leafW * 0.43) + Math.abs(Math.sin(angle)) * (leafT * 0.48);
-      const halfZ = Math.abs(Math.sin(angle)) * (leafW * 0.43) + Math.abs(Math.cos(angle)) * (leafT * 0.48);
-      world.solids.push({
-        minX: lx - halfX, maxX: lx + halfX,
-        minY: floorY, maxY: floorY + leafH,
-        minZ: lz - halfZ, maxZ: lz + halfZ,
-        tag: 'door'
-      });
+  function sampleGroundAtWorldXZ(wx, wz, fallbackY) {
+    let gy = fallbackY;
+    for (const ramp of world.ramps) {
+      if (wx >= ramp.minX && wx <= ramp.maxX && wz >= ramp.minZ && wz <= ramp.maxZ) {
+        const t = ramp.axis === 'x'
+          ? (wx - ramp.minX) / Math.max(0.001, ramp.maxX - ramp.minX)
+          : (wz - ramp.minZ) / Math.max(0.001, ramp.maxZ - ramp.minZ);
+        const clamped = Math.max(0, Math.min(1, t));
+        gy = ramp.yAtMin + (ramp.yAtMax - ramp.yAtMin) * clamped;
+      }
     }
+    return gy;
+  }
+
+  function addDoubleDoors(cx, cz, floorY, rotY, opts = {}) {
+    const openingWidth = typeof opts === 'object' ? (opts.openingWidth || 6.0) : 6.0;
+    const openingHeight = typeof opts === 'object' ? (opts.openingHeight || 3.45) : 3.45;
+    const wallDepth = typeof opts === 'object' ? (opts.wallDepth || 1.4) : 1.4;
+    const doorId = typeof opts === 'object' && opts.id ? opts.id : `door_${world.doors.length + 1}`;
+
+    const jambW = 0.48;
+    const headerH = 0.34;
+    const frameDepth = wallDepth + 0.16;
+    const clearWidth = openingWidth - jambW * 2; // ~4.84m - 5.54m wide clear passage!
+    const clearHeight = openingHeight - headerH;
+    const leafW = clearWidth * 0.5 + 0.04;
+    const leafH = clearHeight + 0.04;
+    const leafT = 0.30;
+    const maxSlide = clearWidth * 0.5 - 0.04;
+
+    const doorGroup = new THREE.Group();
+    doorGroup.position.set(cx, floorY, cz);
+    doorGroup.rotation.y = rotY;
+    mapGroup.add(doorGroup);
+
+    // Per-door dynamic LED & hologram materials (Amber standby -> Neon Cyan active)
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xff9c2a });
+    const ledGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xff9c2a,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const holoTex = mats.holoCurtainTex.clone();
+    holoTex.needsUpdate = true;
+    holoTex.wrapS = THREE.RepeatWrapping;
+    holoTex.wrapT = THREE.RepeatWrapping;
+    const holoCurtainMat = new THREE.MeshBasicMaterial({
+      map: holoTex,
+      color: 0x00f0ff,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const jambHoloMat = new THREE.MeshBasicMaterial({
+      map: holoTex,
+      color: 0x00f0ff,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const scanBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xa4fbff,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const floorPulseMat = new THREE.MeshBasicMaterial({
+      color: 0x00f0ff,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+
+    // 1. Fixed Neo-Brutalist Titanium Portal Frame (Jambs, Clamps, Header & Threshold)
+    for (const side of [-1, 1]) {
+      const jx = side * (openingWidth * 0.5 - jambW * 0.5);
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(jambW, openingHeight, frameDepth), mats.doorFrame);
+      jamb.position.set(jx, openingHeight * 0.5, 0);
+      jamb.castShadow = true;
+      jamb.receiveShadow = true;
+      doorGroup.add(jamb);
+
+      // Industrial wall-anchor clamps wrapping the archway (visible from both sides)
+      for (const cy of [0.58, openingHeight * 0.5, openingHeight - 0.56]) {
+        const clamp = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.24, frameDepth + 0.08),
+          mats.doorDarkTrim
+        );
+        clamp.position.set(side * (openingWidth * 0.5 + 0.04), cy, 0);
+        doorGroup.add(clamp);
+      }
+
+      // Upper 45-degree armored corner gussets
+      const gusset = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.42, frameDepth - 0.04),
+        mats.doorDarkTrim
+      );
+      gusset.position.set(side * (clearWidth * 0.5 - 0.08), clearHeight - 0.08, 0);
+      gusset.rotation.z = Math.PI * 0.25;
+      doorGroup.add(gusset);
+
+      // Static AABB collider for each titanium side jamb so closed leaves seal 100% flush
+      const jambSolid = { minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0, tag: 'wall' };
+      setDoorSolidFromLocalBox(
+        jambSolid, cx, floorY, cz, rotY,
+        jx - jambW * 0.5, jx + jambW * 0.5,
+        0, openingHeight,
+        -frameDepth * 0.5, frameDepth * 0.5
+      );
+      world.solids.push(jambSolid);
+    }
+
+    // Top Titanium Header Beam
+    const header = new THREE.Mesh(
+      new THREE.BoxGeometry(openingWidth + 0.24, headerH, frameDepth + 0.06),
+      mats.doorFrame
+    );
+    header.position.set(0, openingHeight - headerH * 0.5, 0);
+    header.castShadow = true;
+    header.receiveShadow = true;
+    doorGroup.add(header);
+
+    // Threshold metallic track plate flush with floor
+    const threshold = new THREE.Mesh(
+      new THREE.BoxGeometry(clearWidth + 0.2, 0.026, 0.48),
+      mats.doorDarkTrim
+    );
+    threshold.position.set(0, 0.013, 0);
+    threshold.receiveShadow = true;
+    doorGroup.add(threshold);
+
+    // 2. Dual-Sided Overhead & Floor Proximity Sensors (Mounted on BOTH front +Z and back -Z sides!)
+    const floorPulses = [];
+    const cosR = Math.cos(rotY);
+    const sinR = Math.sin(rotY);
+    const sensorDist = wallDepth * 0.5 + 0.68;
+    const sensorSpan = clearWidth * 0.74;
+    const segCount = 7;
+    const segW = sensorSpan / segCount;
+
+    for (const faceDir of [-1, 1]) {
+      // Overhead sensor pod + LED bar + additive halo on BOTH faces of the header
+      const podZ = faceDir * (frameDepth * 0.5 + 0.055);
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 0.10), mats.doorDarkTrim);
+      pod.position.set(0, openingHeight - headerH * 0.5, podZ);
+      doorGroup.add(pod);
+
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.078, 0.03), ledMat);
+      topBar.position.set(0, openingHeight - headerH * 0.5, podZ + faceDir * 0.048);
+      doorGroup.add(topBar);
+
+      const topHalo = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 0.32), ledGlowMat);
+      topHalo.position.set(0, openingHeight - headerH * 0.5, podZ + faceDir * 0.068);
+      if (faceDir < 0) topHalo.rotation.y = Math.PI;
+      doorGroup.add(topHalo);
+
+      // Continuous slope-hugging Floor Proximity Sensor Bar on BOTH sides of the doorway!
+      const stripZ = faceDir * sensorDist;
+      for (let i = 0; i < segCount; i++) {
+        const x0 = -sensorSpan * 0.5 + i * segW;
+        const x1 = x0 + segW;
+        const xm = (x0 + x1) * 0.5;
+        const y0 = sampleGroundAtWorldXZ(cx + cosR * x0 + sinR * stripZ, cz - sinR * x0 + cosR * stripZ, floorY) - floorY;
+        const y1 = sampleGroundAtWorldXZ(cx + cosR * x1 + sinR * stripZ, cz - sinR * x1 + cosR * stripZ, floorY) - floorY;
+        const ym = (y0 + y1) * 0.5;
+        const dy = y1 - y0;
+        const segLen = Math.hypot(segW, dy);
+        const tiltZ = Math.atan2(dy, segW);
+
+        const bezel = new THREE.Mesh(
+          new THREE.BoxGeometry(segLen + 0.012, 0.022, 0.18),
+          mats.doorDarkTrim
+        );
+        bezel.position.set(xm, ym + 0.011, stripZ);
+        bezel.rotation.z = tiltZ;
+        doorGroup.add(bezel);
+
+        const stripLed = new THREE.Mesh(
+          new THREE.BoxGeometry(segLen + 0.008, 0.028, 0.072),
+          ledMat
+        );
+        stripLed.position.set(xm, ym + 0.015, stripZ);
+        stripLed.rotation.z = tiltZ;
+        doorGroup.add(stripLed);
+      }
+
+      // Expanding floor proximity scan pulse plane on each side
+      const centerWx = cx + sinR * stripZ;
+      const centerWz = cz + cosR * stripZ;
+      const centerLocalY = sampleGroundAtWorldXZ(centerWx, centerWz, floorY) - floorY;
+      const pulsePlane = new THREE.Mesh(new THREE.PlaneGeometry(sensorSpan * 1.05, 0.40), floorPulseMat);
+      pulsePlane.rotation.x = -Math.PI * 0.5;
+      pulsePlane.position.set(0, centerLocalY + 0.032, stripZ);
+      doorGroup.add(pulsePlane);
+      floorPulses.push({ mesh: pulsePlane, baseZ: stripZ, faceDir });
+    }
+
+    // 3. Sliding Interlocking Chevron Armored Leaves (Left & Right)
+    const createDoorLeaf = (side) => {
+      const leafGroup = new THREE.Group();
+      const baseX = side * (clearWidth * 0.25);
+      leafGroup.position.set(baseX, 0, 0);
+
+      // Main armored titanium WAD slab
+      const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, leafT), mats.door);
+      bodyMesh.position.set(side * 0.02, leafH * 0.5, 0);
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      leafGroup.add(bodyMesh);
+
+      // Inner vertical leading-edge dark titanium seal bar
+      const seamLocalX = -side * (clearWidth * 0.25);
+      const edgeTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, leafH - 0.04, leafT + 0.03),
+        mats.doorDarkTrim
+      );
+      edgeTrim.position.set(seamLocalX + side * 0.055, leafH * 0.5, 0);
+      leafGroup.add(edgeTrim);
+
+      // Glowing seam edge strip visible inside the portal when door opens
+      const edgeLed = new THREE.Mesh(
+        new THREE.BoxGeometry(0.028, leafH * 0.84, 0.15),
+        ledMat
+      );
+      edgeLed.position.set(seamLocalX + side * 0.005, leafH * 0.5, 0);
+      leafGroup.add(edgeLed);
+
+      // Sculpted Interlocking Chevron / Hexagon Lock Housing & Vertical LED Bars on BOTH faces (+Z & -Z)
+      const lockCenterY = leafH * 0.5;
+      for (const faceDir of [-1, 1]) {
+        const fz = faceDir * (leafT * 0.5 + 0.028);
+
+        const hexHalf = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.78, 0.055),
+          mats.doorDarkTrim
+        );
+        hexHalf.position.set(seamLocalX + side * 0.22, lockCenterY, fz);
+        leafGroup.add(hexHalf);
+
+        if (side === 1) {
+          const tongue = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, 0.44, 0.07),
+            mats.doorFrame
+          );
+          tongue.position.set(seamLocalX + 0.02, lockCenterY, fz + faceDir * 0.008);
+          tongue.rotation.z = Math.PI * 0.25;
+          leafGroup.add(tongue);
+        } else {
+          for (const dy of [-0.34, 0.34]) {
+            const jaw = new THREE.Mesh(
+              new THREE.BoxGeometry(0.28, 0.14, 0.068),
+              mats.doorFrame
+            );
+            jaw.position.set(seamLocalX - 0.14, lockCenterY + dy, fz + faceDir * 0.006);
+            leafGroup.add(jaw);
+          }
+        }
+
+        // Upper & Lower Vertical Glowing LED Lock Strips flanking the center seam
+        for (const barY of [lockCenterY + 0.78, lockCenterY - 0.78]) {
+          const vLed = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.54, 0.026), ledMat);
+          vLed.position.set(seamLocalX + side * 0.13, barY, fz + faceDir * 0.022);
+          leafGroup.add(vLed);
+
+          const vHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.70), ledGlowMat);
+          vHalo.position.set(seamLocalX + side * 0.13, barY, fz + faceDir * 0.036);
+          if (faceDir < 0) vHalo.rotation.y = Math.PI;
+          leafGroup.add(vHalo);
+        }
+      }
+
+      doorGroup.add(leafGroup);
+      return { group: leafGroup, baseX };
+    };
+
+    const leftLeaf = createDoorLeaf(-1);
+    const rightLeaf = createDoorLeaf(1);
+
+    // 4. Futuristic Holographic Energy Curtain, Laser Unlock Scan Beams & Inner Jamb Holograms
+    const holoCurtain = new THREE.Mesh(
+      new THREE.PlaneGeometry(clearWidth, clearHeight),
+      holoCurtainMat
+    );
+    holoCurtain.position.set(0, clearHeight * 0.5, 0);
+    holoCurtain.visible = false;
+    doorGroup.add(holoCurtain);
+
+    const scanBeamUp = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.058, leafT + 0.20),
+      scanBeamMat
+    );
+    const scanBeamDown = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.058, leafT + 0.20),
+      scanBeamMat
+    );
+    scanBeamUp.visible = false;
+    scanBeamDown.visible = false;
+    doorGroup.add(scanBeamUp, scanBeamDown);
+
+    const jambHolos = [];
+    for (const side of [-1, 1]) {
+      const jh = new THREE.Mesh(new THREE.PlaneGeometry(0.40, clearHeight * 0.86), jambHoloMat);
+      jh.position.set(side * (clearWidth * 0.5 - 0.20), clearHeight * 0.5, 0);
+      jh.visible = false;
+      doorGroup.add(jh);
+      jambHolos.push(jh);
+    }
+
+    // 5. Dynamic AABB Colliders in world.solids for Left & Right Sliding Leaves
+    const leftSolid = { minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0, tag: 'door' };
+    const rightSolid = { minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0, tag: 'door' };
+    world.solids.push(leftSolid, rightSolid);
+
+    const doorObj = {
+      id: doorId,
+      cx,
+      cz,
+      floorY,
+      rotY,
+      openingWidth,
+      openingHeight,
+      clearWidth,
+      clearHeight,
+      leafW,
+      leafH,
+      leafT,
+      maxSlide,
+      openProgress: 0,
+      easedOpen: 0,
+      targetOpen: 0,
+      holdTimer: 0,
+      lightMix: 0,
+      scanTimer: 0,
+      isTriggered: false,
+      wasMovingOpen: false,
+      wasMovingClose: false,
+      leftLeaf,
+      rightLeaf,
+      leftSolid,
+      rightSolid,
+      ledMat,
+      ledGlowMat,
+      holoTex,
+      holoCurtain,
+      holoCurtainMat,
+      scanBeamUp,
+      scanBeamDown,
+      scanBeamMat,
+      jambHolos,
+      jambHoloMat,
+      floorPulses,
+      floorPulseMat
+    };
+
+    syncDoorPoseAndColliders(doorObj, 0);
+    world.doors.push(doorObj);
+    return doorObj;
   }
 
   function addWallMural(x, y, z, w, h, rotY, mat) {
@@ -932,7 +1351,12 @@ export function buildDust2Map(scene) {
   addPanoramicWall(20.0, 25.4, 0.0, 3.6, 7.8, 8.2, 9.6, {});
   addPanoramicWall(31.6, 36.0, 0.0, 3.6, 7.8, 8.2, 9.6, {});
   addBox(25.4, 31.6, 3.45, 7.8, 8.2, 9.6, mats.wall, 'wall', { onRadar: false });
-  addDoubleDoors(28.5, 8.9, 0.0, 0, 0.92);
+  addDoubleDoors(28.5, 8.9, 0.0, 0, {
+    id: 'long_doors',
+    openingWidth: 6.2,
+    openingHeight: 3.45,
+    wallDepth: 1.4
+  });
 
   // Futuristic Panoramic Glass Skylight Roof over Long House!
   addBox(20.0, 35.8, 7.4, 7.8, 8.5, 22.6, mats.glass, 'ceiling', { onRadar: false, noShadow: true });
@@ -995,7 +1419,12 @@ export function buildDust2Map(scene) {
   addPanoramicWall(-8.0, -4.4, 0.0, 3.6, 8.8, -12.6, -11.4, {});
   addPanoramicWall(1.4, 4.5,   0.0, 3.6, 8.8, -12.6, -11.4, {});
   addBox(-4.4, 1.4, 3.45, 8.8, -12.6, -11.4, mats.glass, 'glass_wall', { onRadar: false, noShadow: true });
-  addDoubleDoors(-1.5, -12.0, 0.0, 0, 1.04);
+  addDoubleDoors(-1.5, -12.0, 0.0, 0, {
+    id: 'mid_doors',
+    openingWidth: 5.8,
+    openingHeight: 3.45,
+    wallDepth: 1.2
+  });
 
   // =========================================================================
   // 6. ELEVATED BOMBSITE A (+2.60m), A-LONG RAMP, ELEVATOR & GOOSE ("Гусь")
@@ -1064,7 +1493,12 @@ export function buildDust2Map(scene) {
   addPanoramicWall(-18.8, -17.0, 0.0, 3.8, 9.2, -48.5, -38.5, {});
   // Lintel above B Doors
   addBox(-18.8, -17.0, 3.45, 9.2, -26.5, -20.0, mats.glass, 'glass_wall', { onRadar: false, noShadow: true });
-  addDoubleDoors(-17.9, -23.25, 0.0, Math.PI * 0.5, 0.88);
+  addDoubleDoors(-17.9, -23.25, 0.0, Math.PI * 0.5, {
+    id: 'b_doors',
+    openingWidth: 6.5,
+    openingHeight: 3.45,
+    wallDepth: 1.8
+  });
 
   // B WINDOW ("Окно Б"): sill y = 0.98m, lintel y = 3.25m + step crates on both sides!
   addBox(-18.8, -17.0, 0.0, 0.98, -38.5, -32.5, mats.wallGraphic, 'window_sill');
@@ -1227,6 +1661,258 @@ export function buildDust2Map(scene) {
   scene.add(sun);
 
   return world;
+}
+
+// =========================================================================
+// 12. AUTOMATIC DUAL-SENSOR FUTURISTIC DOORS: PROXIMITY, FX & COLLIDERS
+// =========================================================================
+const DOOR_OPEN_RADIUS = 7.6;   // Triggers well in advance (~1.25s ahead at sprint speed)
+const DOOR_CLOSE_RADIUS = 8.6;  // Hysteresis margin so doors never chatter on boundary
+const DOOR_HOLD_SEC = 0.85;     // Hold open briefly after everyone exits sensor zone
+const COLOR_STANDBY_AMBER = new THREE.Color(0xff9c2a);
+const COLOR_ACTIVE_CYAN = new THREE.Color(0x00f0ff);
+
+function easeOutCubic(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - c, 3);
+}
+
+function easeInOutCubic(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+}
+
+function setDoorSolidFromLocalBox(solid, cx, floorY, cz, rotY, lxMin, lxMax, lyMin, lyMax, lzMin, lzMax) {
+  const c = Math.cos(rotY);
+  const s = Math.sin(rotY);
+  const x0 = cx + c * lxMin + s * lzMin;
+  const x1 = cx + c * lxMin + s * lzMax;
+  const x2 = cx + c * lxMax + s * lzMin;
+  const x3 = cx + c * lxMax + s * lzMax;
+
+  const z0 = cz - s * lxMin + c * lzMin;
+  const z1 = cz - s * lxMin + c * lzMax;
+  const z2 = cz - s * lxMax + c * lzMin;
+  const z3 = cz - s * lxMax + c * lzMax;
+
+  solid.minX = Math.min(x0, x1, x2, x3);
+  solid.maxX = Math.max(x0, x1, x2, x3);
+  solid.minY = floorY + lyMin;
+  solid.maxY = floorY + lyMax;
+  solid.minZ = Math.min(z0, z1, z2, z3);
+  solid.maxZ = Math.max(z0, z1, z2, z3);
+}
+
+function syncDoorPoseAndColliders(door, easedOpen) {
+  door.easedOpen = easedOpen;
+  const slide = easedOpen * door.maxSlide;
+
+  const leftGroupX = door.leftLeaf.baseX - slide;
+  const rightGroupX = door.rightLeaf.baseX + slide;
+  door.leftLeaf.group.position.x = leftGroupX;
+  door.rightLeaf.group.position.x = rightGroupX;
+
+  const halfW = door.leafW * 0.5;
+  const halfT = door.leafT * 0.5;
+
+  setDoorSolidFromLocalBox(
+    door.leftSolid,
+    door.cx, door.floorY, door.cz, door.rotY,
+    leftGroupX - 0.02 - halfW,
+    leftGroupX - 0.02 + halfW,
+    0,
+    door.leafH,
+    -halfT,
+    halfT
+  );
+
+  setDoorSolidFromLocalBox(
+    door.rightSolid,
+    door.cx, door.floorY, door.cz, door.rotY,
+    rightGroupX + 0.02 - halfW,
+    rightGroupX + 0.02 + halfW,
+    0,
+    door.leafH,
+    -halfT,
+    halfT
+  );
+}
+
+export function resetDust2Doors(world) {
+  if (!world || !world.doors) return;
+  for (const door of world.doors) {
+    door.openProgress = 0;
+    door.targetOpen = 0;
+    door.holdTimer = 0;
+    door.lightMix = 0;
+    door.scanTimer = 0;
+    door.isTriggered = false;
+    door.wasMovingOpen = false;
+    door.wasMovingClose = false;
+    door.ledMat.color.copy(COLOR_STANDBY_AMBER);
+    door.ledGlowMat.color.copy(COLOR_STANDBY_AMBER);
+    door.ledGlowMat.opacity = 0.28;
+    door.holoCurtain.visible = false;
+    door.scanBeamUp.visible = false;
+    door.scanBeamDown.visible = false;
+    door.floorPulseMat.opacity = 0;
+    for (const jh of door.jambHolos) jh.visible = false;
+    syncDoorPoseAndColliders(door, 0);
+  }
+}
+
+export function updateDust2Doors(world, entities, dt, timeSec = 0, onDoorSound = null) {
+  if (!world || !world.doors || world.doors.length === 0) return;
+
+  for (const door of world.doors) {
+    const cosR = Math.cos(door.rotY);
+    const sinR = Math.sin(door.rotY);
+    const radiusThreshold = door.isTriggered ? DOOR_CLOSE_RADIUS : DOOR_OPEN_RADIUS;
+    const maxLateral = door.openingWidth * 0.5 + 2.4;
+
+    let detected = false;
+
+    if (entities && entities.length > 0) {
+      for (const ent of entities) {
+        if (!ent || !ent.alive || (ent.hp !== undefined && ent.hp <= 0)) continue;
+
+        // Vertical floor check so elevated Catwalk / Skybridge players don't trigger ground-level doors
+        const relY = ent.y - door.floorY;
+        const maxJumpY = ent.onGround === false ? 2.45 : 1.45;
+        if (relY > maxJumpY || relY < -1.85) continue;
+
+        const dx = ent.x - door.cx;
+        const dz = ent.z - door.cz;
+
+        // Symmetric dual-sided local coordinates (+localPerp = front sensor, -localPerp = back sensor)
+        const localAlong = cosR * dx - sinR * dz;
+        const localPerp = sinR * dx + cosR * dz;
+
+        // Anti-pinch safety directly inside threshold
+        if (Math.abs(localPerp) < 1.45 && Math.abs(localAlong) < door.clearWidth * 0.5 + 0.5) {
+          detected = true;
+          break;
+        }
+
+        // Dual-sided proximity sensor cone from EITHER side of the doorway
+        const dist2D = Math.hypot(localAlong, localPerp);
+        if (dist2D <= radiusThreshold && Math.abs(localAlong) <= maxLateral) {
+          detected = true;
+          break;
+        }
+      }
+    }
+
+    if (detected) {
+      if (!door.isTriggered) {
+        door.isTriggered = true;
+        if (door.openProgress < 0.85) {
+          door.scanTimer = 0.34;
+        }
+      }
+      door.holdTimer = DOOR_HOLD_SEC;
+      door.targetOpen = 1;
+    } else {
+      if (door.holdTimer > 0) {
+        door.holdTimer = Math.max(0, door.holdTimer - dt);
+        door.targetOpen = 1;
+      } else {
+        door.isTriggered = false;
+        door.targetOpen = 0;
+      }
+    }
+
+    // Trigger spatial sci-fi sound once per opening / closing transition
+    if (door.targetOpen === 1 && door.openProgress < 0.96 && !door.wasMovingOpen) {
+      door.wasMovingOpen = true;
+      door.wasMovingClose = false;
+      if (onDoorSound) {
+        onDoorSound(true, { x: door.cx, y: door.floorY + 1.6, z: door.cz });
+      }
+    } else if (door.targetOpen === 0 && door.openProgress > 0.04 && !door.wasMovingClose) {
+      door.wasMovingClose = true;
+      door.wasMovingOpen = false;
+      if (onDoorSound) {
+        onDoorSound(false, { x: door.cx, y: door.floorY + 1.6, z: door.cz });
+      }
+    }
+
+    if (door.openProgress >= 0.999) door.wasMovingOpen = false;
+    if (door.openProgress <= 0.001) door.wasMovingClose = false;
+
+    // Advance sliding door kinematics (~0.58s brisk futuristic open, ~0.76s smooth seal close)
+    const prevProgress = door.openProgress;
+    if (door.openProgress < door.targetOpen) {
+      door.openProgress = Math.min(1, door.openProgress + dt / 0.58);
+    } else if (door.openProgress > door.targetOpen) {
+      door.openProgress = Math.max(0, door.openProgress - dt / 0.76);
+    }
+
+    const eased = door.targetOpen === 1
+      ? easeOutCubic(door.openProgress)
+      : easeInOutCubic(door.openProgress);
+
+    if (Math.abs(door.openProgress - prevProgress) > 1e-5) {
+      syncDoorPoseAndColliders(door, eased);
+    }
+
+    // Smooth Amber -> Neon Cyan LED color & glow transition
+    const desiredLight = (door.targetOpen === 1 || door.openProgress > 0.12) ? 1 : 0;
+    door.lightMix += (desiredLight - door.lightMix) * Math.min(1, dt * 9.5);
+    door.ledMat.color.lerpColors(COLOR_STANDBY_AMBER, COLOR_ACTIVE_CYAN, door.lightMix);
+    door.ledGlowMat.color.copy(door.ledMat.color);
+    const idlePulse = 0.24 + 0.07 * Math.sin(timeSec * 3.4 + door.cx);
+    door.ledGlowMat.opacity = idlePulse + door.lightMix * 0.24;
+
+    // Futuristic Effect 1: Twin Laser Unlock Scan Beams & Dual-Sided Floor Sensor Ripple
+    if (door.scanTimer > 0) {
+      door.scanTimer = Math.max(0, door.scanTimer - dt);
+      const scanNorm = 1 - door.scanTimer / 0.34;
+      const fade = Math.sin(scanNorm * Math.PI);
+      const midY = door.clearHeight * 0.5;
+      const spreadY = scanNorm * (door.clearHeight * 0.48);
+
+      door.scanBeamUp.visible = true;
+      door.scanBeamDown.visible = true;
+      door.scanBeamUp.position.set(0, midY + spreadY, 0);
+      door.scanBeamDown.position.set(0, midY - spreadY, 0);
+      door.scanBeamMat.opacity = 0.88 * fade;
+
+      door.floorPulseMat.opacity = 0.68 * (1 - scanNorm);
+      for (const fp of door.floorPulses) {
+        fp.mesh.visible = true;
+        fp.mesh.position.z = fp.baseZ + fp.faceDir * scanNorm * 0.95;
+        fp.mesh.scale.set(1 + scanNorm * 0.18, 1 + scanNorm * 2.4, 1);
+      }
+    } else {
+      door.scanBeamUp.visible = false;
+      door.scanBeamDown.visible = false;
+      door.floorPulseMat.opacity = 0;
+      for (const fp of door.floorPulses) {
+        fp.mesh.visible = false;
+      }
+    }
+
+    // Futuristic Effect 2: Scrolling Holographic Energy Curtain dissolving as leaves part
+    if (eased > 0.008 && eased < 0.97) {
+      door.holoCurtain.visible = true;
+      door.holoTex.offset.y = (timeSec * 0.85) % 1;
+      const curtainAlpha = Math.sin(eased * Math.PI) * (1 - eased * 0.42) * 0.58;
+      door.holoCurtainMat.opacity = Math.max(0, curtainAlpha);
+    } else {
+      door.holoCurtain.visible = false;
+    }
+
+    // Futuristic Effect 3: Translucent Neon Cyan Inner Jamb Holograms while passage is open
+    if (eased > 0.25) {
+      const holoAlpha = ((eased - 0.25) / 0.75) * (0.36 + 0.08 * Math.sin(timeSec * 5.2));
+      door.jambHoloMat.opacity = holoAlpha;
+      door.holoTex.offset.y = (timeSec * 0.45) % 1;
+      for (const jh of door.jambHolos) jh.visible = true;
+    } else {
+      for (const jh of door.jambHolos) jh.visible = false;
+    }
+  }
 }
 
 // Canonical CS 1.2 de_dust2 Tactical Callout Lookup for HUD Radar
