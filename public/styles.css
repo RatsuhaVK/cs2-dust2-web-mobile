@@ -1064,14 +1064,15 @@ dialog::backdrop {
 }
 
 /* =========================================================================
-   CS 1.6 TWO-PANE ARMORY BUY MENU (Left Category Column + 3-Column Weapon Grid)
+   CS 1.6 TWO-PANE ARMORY BUY MENU (Left Category Column + 3-Column 16:9 Cards)
    ========================================================================= */
 #buy-dialog {
-  inline-size: min(1160px, 96vw);
-  max-block-size: 90dvh;
-  padding: 0.85rem 1.05rem;
+  inline-size: min(1380px, 96vw);
+  block-size: min(860px, 92dvh);
+  max-block-size: 92dvh;
+  padding: 0.8rem 1rem;
   overflow: hidden;
-  background: linear-gradient(180deg, rgba(16, 22, 29, 0.97), rgba(10, 14, 19, 0.98));
+  background: linear-gradient(180deg, rgba(16, 22, 29, 0.98), rgba(10, 14, 19, 0.99));
 }
 
 #buy-dialog.team-ct {
@@ -1085,8 +1086,9 @@ dialog::backdrop {
 }
 
 .buy-dialog-header {
+  flex: 0 0 auto;
   flex-wrap: wrap;
-  padding-block-end: 0.6rem;
+  padding-block-end: 0.55rem;
 }
 
 .buy-title-wrap {
@@ -1166,10 +1168,11 @@ dialog::backdrop {
 
 .buy-layout {
   display: grid;
-  grid-template-columns: 234px minmax(0, 1fr);
+  grid-template-columns: 210px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 0.85rem;
   min-block-size: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   overflow: hidden;
 }
 
@@ -1177,15 +1180,16 @@ dialog::backdrop {
 .buy-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  padding-inline-end: 0.65rem;
+  gap: 0.5rem;
+  min-block-size: 0;
+  padding-inline-end: 0.6rem;
   border-inline-end: 1px solid var(--border-subtle);
   overflow-y: auto;
 }
 
 .buy-sidebar-heading {
   font-family: var(--font-hud);
-  font-size: 0.69rem;
+  font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   color: var(--text-secondary);
@@ -1195,21 +1199,21 @@ dialog::backdrop {
 .buy-cat-list {
   display: flex;
   flex-direction: column;
-  gap: 0.34rem;
+  gap: 0.32rem;
 }
 
 .buy-cat-btn {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.45rem;
+  gap: 0.4rem;
   inline-size: 100%;
-  padding: 0.52rem 0.62rem;
+  padding: 0.48rem 0.58rem;
   border-radius: var(--radius-sm);
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(25, 32, 41, 0.72);
   color: var(--text-primary);
-  font-size: 0.81rem;
+  font-size: 0.79rem;
   font-weight: 700;
   text-align: left;
   cursor: pointer;
@@ -1238,7 +1242,7 @@ dialog::backdrop {
 .buy-cat-left {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.42rem;
   min-inline-size: 0;
 }
 
@@ -1246,45 +1250,45 @@ dialog::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
+  inline-size: 1.22rem;
+  block-size: 1.22rem;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.42);
   border: 1px solid rgba(255, 255, 255, 0.16);
   font-family: var(--font-hud);
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   color: var(--accent-amber);
   flex-shrink: 0;
 }
 
 .buy-cat-count {
   font-family: var(--font-hud);
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   color: var(--text-secondary);
-  padding: 0.08rem 0.36rem;
+  padding: 0.08rem 0.34rem;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.35);
 }
 
 .buy-loadout-box {
   margin-block-start: auto;
-  padding: 0.58rem 0.65rem;
+  padding: 0.55rem 0.62rem;
   border-radius: var(--radius-md);
   background: rgba(14, 19, 25, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 0.73rem;
+  font-size: 0.72rem;
   display: flex;
   flex-direction: column;
-  gap: 0.26rem;
+  gap: 0.24rem;
 }
 
 .buy-loadout-title {
   font-family: var(--font-hud);
-  font-size: 0.67rem;
+  font-size: 0.66rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--accent-amber);
-  margin-block-end: 0.1rem;
+  margin-block-end: 0.08rem;
 }
 
 .buy-loadout-row {
@@ -1302,16 +1306,18 @@ dialog::backdrop {
   white-space: nowrap;
 }
 
-/* Right Main Pane: 3-Column Detailed Weapon Cards */
+/* Right Main Pane: 3-Column Universal 16:9 Weapon Cards */
 .buy-main-pane {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
   min-block-size: 0;
+  min-inline-size: 0;
   overflow: hidden;
 }
 
 .buy-pane-topbar {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1334,34 +1340,46 @@ dialog::backdrop {
 
 .buy-grid {
   display: grid;
+  flex: 1 1 0%;
+  min-block-size: 0;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.65rem;
-  overflow-y: auto;
-  padding-inline-end: 0.25rem;
-  padding-block-end: 0.35rem;
+  grid-auto-rows: auto;
+  align-items: stretch;
   align-content: start;
+  gap: 0.8rem;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-inline-end: 0.35rem;
+  padding-block-end: 0.55rem;
 }
 
+/* Universal 16:9 Weapon Card (overflow kept visible so CSS Grid never collapses row tracks) */
 .buy-card {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  inline-size: 100%;
+  margin: 0;
+  aspect-ratio: 16 / 9;
+  min-block-size: 202px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  gap: 0.4rem;
-  padding: 0.62rem 0.7rem;
+  gap: 0.44rem;
+  padding: 0.58rem 0.68rem;
   border-radius: var(--radius-md);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: linear-gradient(180deg, rgba(27, 34, 44, 0.94), rgba(17, 22, 29, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(26, 33, 44, 0.96), rgba(15, 20, 27, 0.99));
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
-  transition: transform 0.1s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .buy-card:hover:not(:disabled) {
   border-color: var(--accent-amber);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
 }
 
 #buy-dialog.team-ct .buy-card:hover:not(:disabled) {
@@ -1369,8 +1387,8 @@ dialog::backdrop {
 }
 
 .buy-card.owned-card {
-  border-color: rgba(103, 228, 128, 0.52);
-  background: linear-gradient(180deg, rgba(22, 42, 30, 0.92), rgba(15, 26, 20, 0.95));
+  border-color: rgba(103, 228, 128, 0.54);
+  background: linear-gradient(180deg, rgba(22, 42, 31, 0.95), rgba(14, 25, 19, 0.98));
 }
 
 .buy-card:disabled {
@@ -1379,165 +1397,236 @@ dialog::backdrop {
 }
 
 .buy-card.owned-card:disabled {
-  opacity: 0.86;
+  opacity: 0.88;
 }
 
+/* Card Top Single-Row Title & Price */
 .buy-card-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.buy-title-inline {
+  display: flex;
+  align-items: baseline;
+  gap: 0.32rem;
+  min-inline-size: 0;
+  overflow: hidden;
 }
 
 .buy-official-name {
   font-weight: 800;
-  font-size: 0.85rem;
-  line-height: 1.2;
-  color: #f4f7fb;
-}
-
-.buy-proto-line {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-  margin-block-start: 0.14rem;
+  font-size: 0.83rem;
+  line-height: 1.18;
+  color: #f5f8fc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .buy-proto-tag {
   font-family: var(--font-hud);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  color: #b7c6d8;
-}
-
-.buy-team-badge {
-  font-family: var(--font-hud);
-  font-size: 0.61rem;
-  font-weight: 800;
-  padding: 0.08rem 0.36rem;
-  border-radius: 4px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.buy-team-badge.shared {
-  background: rgba(255, 255, 255, 0.09);
-  color: #c5d1df;
-}
-
-.buy-team-badge.only-ct {
-  background: rgba(66, 153, 255, 0.22);
-  color: #96cdff;
-  border: 1px solid rgba(105, 178, 255, 0.42);
-}
-
-.buy-team-badge.only-t {
-  background: rgba(242, 148, 38, 0.22);
-  color: #ffd188;
-  border: 1px solid rgba(255, 178, 76, 0.42);
+  color: #9fb2c8;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .buy-price {
   color: #67e480;
   font-family: var(--font-hud);
   font-weight: 900;
-  font-size: 0.86rem;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 0.1rem 0.42rem;
+  border-radius: 5px;
+  background: rgba(14, 34, 20, 0.68);
+  border: 1px solid rgba(103, 228, 128, 0.28);
+  flex-shrink: 0;
+}
+
+.buy-price.cant-afford {
+  color: #ff857d;
+  background: rgba(48, 16, 16, 0.55);
+  border-color: rgba(255, 118, 110, 0.28);
+}
+
+.buy-price.owned {
+  color: #84f7a2;
+  font-size: 0.71rem;
+}
+
+/* Upper Split Section: Left Characteristics w/ Scales (~34%) + Right Large Weapon Image (~66%) */
+.buy-card-upper {
+  flex: 1 1 auto;
+  min-block-size: 96px;
+  display: grid;
+  grid-template-columns: minmax(86px, 34%) minmax(0, 1fr);
+  gap: 0.52rem;
+  align-items: stretch;
+}
+
+.buy-card-stats {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.34rem 0.42rem;
+  border-radius: var(--radius-sm);
+  background: rgba(10, 14, 20, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  min-inline-size: 0;
+}
+
+.buy-stat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+}
+
+.buy-stat-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.22rem;
+  line-height: 1.1;
+}
+
+.buy-stat-label {
+  font-size: 0.66rem;
+  color: #9fb0c4;
+  white-space: nowrap;
+}
+
+.buy-stat-val {
+  font-family: var(--font-hud);
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #eef4fb;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.buy-price.cant-afford {
-  color: #ff7b72;
-}
-
-.buy-price.owned {
-  color: #7df59b;
-  font-size: 0.74rem;
-}
-
-.buy-icon-stage {
-  position: relative;
-  inline-size: 100%;
-  aspect-ratio: 460 / 184;
-  border-radius: var(--radius-sm);
-  background: radial-gradient(circle at 50% 52%, rgba(42, 54, 70, 0.52), rgba(10, 14, 19, 0.92));
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.buy-icon-img {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
-  display: block;
-  pointer-events: none;
-}
-
-.buy-caliber-chip {
-  position: absolute;
-  right: 6px;
-  bottom: 4px;
-  font-family: var(--font-hud);
-  font-size: 0.6rem;
-  color: rgba(214, 226, 242, 0.72);
-  background: rgba(8, 12, 17, 0.68);
-  padding: 0.06rem 0.32rem;
-  border-radius: 3px;
-}
-
-.buy-stat-bars {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.36rem;
-  font-size: 0.64rem;
-  color: var(--text-secondary);
-}
-
-.buy-stat-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 0.14rem;
-}
-
 .buy-stat-track {
-  block-size: 4px;
+  block-size: 5px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
 }
 
 .buy-stat-fill {
   block-size: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, #f5a623, #ffd470);
+  background: linear-gradient(90deg, #f59e0b, #ffd875);
+  box-shadow: 0 0 6px rgba(245, 166, 35, 0.4);
 }
 
 #buy-dialog.team-ct .buy-stat-fill {
-  background: linear-gradient(90deg, #4da3ff, #9be0ff);
+  background: linear-gradient(90deg, #3b9eff, #9ee5ff);
+  box-shadow: 0 0 6px rgba(74, 168, 255, 0.4);
+}
+
+/* Predominantly Larger Right Weapon Showcase */
+.buy-icon-stage {
+  position: relative;
+  inline-size: 100%;
+  min-block-size: 96px;
+  border-radius: var(--radius-sm);
+  background: radial-gradient(circle at 52% 52%, rgba(48, 62, 82, 0.56), rgba(9, 13, 18, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.buy-icon-img {
+  position: absolute;
+  inset: 4px 6px;
+  inline-size: calc(100% - 12px);
+  block-size: calc(100% - 8px);
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+
+.buy-team-badge {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  z-index: 1;
+  font-family: var(--font-hud);
+  font-size: 0.57rem;
+  font-weight: 800;
+  padding: 0.07rem 0.34rem;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.buy-team-badge.shared {
+  background: rgba(16, 22, 30, 0.78);
+  color: #c7d3e2;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.buy-team-badge.only-ct {
+  background: rgba(24, 68, 122, 0.86);
+  color: #a6d6ff;
+  border: 1px solid rgba(110, 182, 255, 0.48);
+}
+
+.buy-team-badge.only-t {
+  background: rgba(112, 64, 14, 0.86);
+  color: #ffd694;
+  border: 1px solid rgba(255, 182, 78, 0.48);
+}
+
+.buy-caliber-chip {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  z-index: 1;
+  font-family: var(--font-hud);
+  font-size: 0.57rem;
+  color: rgba(216, 228, 244, 0.76);
+  background: rgba(7, 10, 15, 0.76);
+  padding: 0.05rem 0.32rem;
+  border-radius: 3px;
+}
+
+/* Lower Section: Brief Weapon Description (if present) */
+.buy-card-footer {
+  flex: 0 0 auto;
+  border-block-start: 1px solid rgba(255, 255, 255, 0.08);
+  padding-block-start: 0.32rem;
 }
 
 .buy-desc {
   font-size: 0.71rem;
-  line-height: 1.32;
-  color: var(--text-secondary);
+  line-height: 1.28;
+  color: #b7c4d6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 @media (max-width: 920px) {
   .buy-layout {
-    grid-template-columns: 190px minmax(0, 1fr);
+    grid-template-columns: 184px minmax(0, 1fr);
   }
   .buy-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 660px) {
+@media (max-width: 640px) {
   .buy-layout {
     grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .buy-sidebar {
     border-inline-end: none;

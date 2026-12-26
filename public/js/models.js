@@ -96,9 +96,108 @@ const fpGloveTex = makeCanvasTex(64, 64, (ctx, w, h) => {
   ctx.fillRect(0, 50, w, 6);
 });
 
+const muzzleCoronaTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  ctx.clearRect(0, 0, w, h);
+
+  // Outer warm propellant heat halo
+  const halo = ctx.createRadialGradient(cx, cy, 2, cx, cy, cx * 0.94);
+  halo.addColorStop(0, 'rgba(255, 248, 220, 0.95)');
+  halo.addColorStop(0.22, 'rgba(255, 176, 58, 0.72)');
+  halo.addColorStop(0.54, 'rgba(255, 98, 20, 0.26)');
+  halo.addColorStop(1, 'rgba(255, 60, 0, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, w, h);
+
+  // Feathered organic gas-vent spikes (no geometric square edges)
+  const angles = [0.1, 0.62, 1.18, 1.65, 2.15, 2.72, 3.24, 3.78, 4.32, 4.88, 5.42, 5.91];
+  const lengths = [0.92, 0.64, 0.86, 0.58, 0.95, 0.66, 0.88, 0.60, 0.90, 0.62, 0.84, 0.68];
+  for (let i = 0; i < angles.length; i++) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angles[i]);
+    ctx.scale(lengths[i], 0.19);
+    const sg = ctx.createRadialGradient(0, 0, 1, 0, 0, cx * 0.95);
+    sg.addColorStop(0, 'rgba(255, 252, 232, 0.9)');
+    sg.addColorStop(0.45, 'rgba(255, 158, 44, 0.55)');
+    sg.addColorStop(1, 'rgba(255, 82, 12, 0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(0, 0, cx * 0.95, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // White-hot incandescent barrel-mouth core
+  const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, cx * 0.34);
+  core.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  core.addColorStop(0.55, 'rgba(255, 236, 175, 0.85)');
+  core.addColorStop(1, 'rgba(255, 165, 48, 0)');
+  ctx.fillStyle = core;
+  ctx.fillRect(0, 0, w, h);
+});
+
+const muzzleJetTex = makeCanvasTex(256, 128, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  const cy = h * 0.5;
+
+  // Elongated supersonic Mach-diamond propellant flame tongue (x=12 barrel mouth -> x=244 jet tip)
+  ctx.save();
+  ctx.translate(w * 0.42, cy);
+  ctx.scale(1.65, 0.54);
+  const plume = ctx.createRadialGradient(-34, 0, 3, 6, 0, 86);
+  plume.addColorStop(0, 'rgba(255, 255, 245, 0.98)');
+  plume.addColorStop(0.24, 'rgba(255, 214, 120, 0.86)');
+  plume.addColorStop(0.58, 'rgba(255, 124, 28, 0.46)');
+  plume.addColorStop(0.85, 'rgba(220, 68, 12, 0.14)');
+  plume.addColorStop(1, 'rgba(160, 40, 0, 0)');
+  ctx.fillStyle = plume;
+  ctx.beginPath();
+  ctx.arc(0, 0, 90, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Secondary hot Mach shock diamond near muzzle exit
+  ctx.save();
+  ctx.translate(w * 0.19, cy);
+  ctx.scale(1.25, 0.34);
+  const mach = ctx.createRadialGradient(0, 0, 1, 0, 0, 36);
+  mach.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  mach.addColorStop(0.5, 'rgba(255, 232, 158, 0.8)');
+  mach.addColorStop(1, 'rgba(255, 140, 32, 0)');
+  ctx.fillStyle = mach;
+  ctx.beginPath();
+  ctx.arc(0, 0, 36, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+});
+
+export const GUN_SMOKE_TEX = makeCanvasTex(128, 128, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  const puffs = [
+    [64, 64, 48, 0.34],
+    [48, 56, 36, 0.24],
+    [80, 60, 34, 0.24],
+    [58, 76, 34, 0.22],
+    [72, 48, 30, 0.20]
+  ];
+  for (const [px, py, rad, alpha] of puffs) {
+    const g = ctx.createRadialGradient(px, py, 2, px, py, rad);
+    g.addColorStop(0, `rgba(214, 218, 224, ${alpha})`);
+    g.addColorStop(0.52, `rgba(168, 174, 182, ${alpha * 0.52})`);
+    g.addColorStop(1, 'rgba(120, 126, 134, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+});
+
 const sharedMats = {
   gunMetal: new THREE.MeshStandardMaterial({ map: gunReceiverTex, roughness: 0.42, metalness: 0.35 }),
   darkSteel: new THREE.MeshStandardMaterial({ color: 0x1e2229, roughness: 0.48, metalness: 0.32 }),
+  boreBlack: new THREE.MeshBasicMaterial({ color: 0x06080a }),
   chrome: new THREE.MeshStandardMaterial({ color: 0xcdd5df, roughness: 0.28, metalness: 0.45 }),
   akWood: new THREE.MeshStandardMaterial({ map: akWoodTex, roughness: 0.58, metalness: 0.06 }),
   awpGreen: new THREE.MeshStandardMaterial({ color: 0x3b5235, roughness: 0.56, metalness: 0.10 }),
@@ -132,13 +231,6 @@ const sharedMats = {
     metalness: 0.1,
     transparent: true,
     opacity: 0.32,
-    side: THREE.DoubleSide,
-    depthWrite: false
-  }),
-  muzzleFlash: new THREE.MeshBasicMaterial({
-    color: 0xffd24c,
-    transparent: true,
-    opacity: 0.94,
     side: THREE.DoubleSide,
     depthWrite: false
   })
@@ -188,87 +280,120 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
     }
   }
 
+  let muzzleX = 0;
+  let muzzleY = 0.016;
   let muzzleZ = -0.55;
+  let ejectX = 0.032;
+  let ejectY = 0.022;
+  let ejectZ = -0.09;
+  let flashScale = 1.0;
+  let isSilenced = false;
+  let hasSideVents = false;
   let twoHanded = false;
 
   switch (weaponId) {
     // --- ASSAULT RIFLES ---
     case 'ak47': {
       twoHanded = true;
+      hasSideVents = true;
+      flashScale = 1.18;
       g.add(box(0.052, 0.076, 0.34, sharedMats.gunMetal, 0, 0, -0.08));
       g.add(box(0.048, 0.062, 0.22, sharedMats.akWood, 0, -0.004, -0.34));
       g.add(box(0.044, 0.082, 0.22, sharedMats.akWood, 0, -0.032, 0.18, -0.20));
       g.add(cyl(0.012, 0.014, 0.34, sharedMats.darkSteel, 0, 0.012, -0.58));
+      g.add(cyl(0.007, 0.007, 0.012, sharedMats.boreBlack, 0, 0.012, -0.751));
       g.add(cyl(0.010, 0.010, 0.24, sharedMats.gunMetal, 0, 0.035, -0.46));
       g.add(box(0.008, 0.036, 0.022, sharedMats.darkSteel, 0, 0.039, -0.71));
       g.add(box(0.038, 0.185, 0.066, sharedMats.darkSteel, 0, -0.122, -0.16, 0.35));
       g.add(box(0.036, 0.11, 0.045, sharedMats.akWood, 0, -0.08, 0.03, -0.24));
-      muzzleZ = -0.76;
+      muzzleY = 0.012;
+      muzzleZ = -0.756;
+      ejectZ = -0.10;
       break;
     }
     case 'galil': {
       twoHanded = true;
+      hasSideVents = true;
+      flashScale = 1.08;
       g.add(box(0.052, 0.074, 0.33, sharedMats.gunMetal, 0, 0, -0.08));
       g.add(box(0.052, 0.066, 0.23, sharedMats.darkSteel, 0, -0.002, -0.35));
-      // Skeleton tubular folding stock
       g.add(cyl(0.009, 0.009, 0.22, sharedMats.darkSteel, 0, 0.015, 0.19));
       g.add(cyl(0.009, 0.009, 0.22, sharedMats.darkSteel, 0, -0.032, 0.19));
       g.add(box(0.036, 0.092, 0.024, sharedMats.darkSteel, 0, -0.01, 0.30));
       g.add(cyl(0.012, 0.013, 0.30, sharedMats.gunMetal, 0, 0.012, -0.60));
+      g.add(cyl(0.007, 0.007, 0.012, sharedMats.boreBlack, 0, 0.012, -0.751));
       g.add(box(0.038, 0.20, 0.064, sharedMats.darkSteel, 0, -0.13, -0.16, 0.30));
       g.add(box(0.035, 0.11, 0.044, sharedMats.darkSteel, 0, -0.08, 0.03, -0.22));
-      muzzleZ = -0.77;
+      muzzleY = 0.012;
+      muzzleZ = -0.756;
+      ejectZ = -0.10;
       break;
     }
     case 'famas': {
       twoHanded = true;
-      // Iconic French bullpup carry-handle arch & rear mag
+      hasSideVents = true;
+      flashScale = 1.02;
       g.add(box(0.054, 0.085, 0.48, sharedMats.darkSteel, 0, -0.004, -0.05));
-      // Elevated full-length carry handle rail
       g.add(box(0.034, 0.024, 0.36, sharedMats.gunMetal, 0, 0.074, -0.08));
       g.add(box(0.034, 0.045, 0.04, sharedMats.darkSteel, 0, 0.050, -0.24));
       g.add(box(0.034, 0.045, 0.04, sharedMats.darkSteel, 0, 0.050, 0.08));
       g.add(cyl(0.012, 0.013, 0.22, sharedMats.gunMetal, 0, 0.010, -0.39));
-      g.add(box(0.036, 0.16, 0.060, sharedMats.gunMetal, 0, -0.11, 0.13, 0.08)); // Bullpup rear magazine
+      g.add(cyl(0.007, 0.007, 0.012, sharedMats.boreBlack, 0, 0.010, -0.501));
+      g.add(box(0.036, 0.16, 0.060, sharedMats.gunMetal, 0, -0.11, 0.13, 0.08));
       g.add(box(0.036, 0.11, 0.045, sharedMats.darkSteel, 0, -0.08, -0.03, -0.20));
-      muzzleZ = -0.52;
+      muzzleY = 0.010;
+      muzzleZ = -0.506;
+      ejectZ = 0.10;
       break;
     }
     case 'm4a1s': {
       twoHanded = true;
+      isSilenced = true;
+      flashScale = 0.42;
       g.add(box(0.054, 0.082, 0.33, sharedMats.gunMetal, 0, 0, -0.07));
       g.add(box(0.026, 0.024, 0.19, sharedMats.darkSteel, 0, 0.053, -0.06));
       g.add(cyl(0.025, 0.025, 0.24, sharedMats.darkSteel, 0, 0.006, -0.35));
       g.add(cyl(0.013, 0.013, 0.15, sharedMats.gunMetal, 0, 0.006, -0.52));
       g.add(cyl(0.021, 0.021, 0.25, sharedMats.darkSteel, 0, 0.006, -0.71));
+      g.add(cyl(0.008, 0.008, 0.012, sharedMats.boreBlack, 0, 0.006, -0.836));
       g.add(box(0.045, 0.090, 0.20, sharedMats.darkSteel, 0, -0.01, 0.18));
       g.add(box(0.036, 0.16, 0.062, sharedMats.gunMetal, 0, -0.11, -0.13, 0.14));
-      muzzleZ = -0.85;
+      muzzleY = 0.006;
+      muzzleZ = -0.842;
+      ejectZ = -0.08;
       break;
     }
     case 'sg552': {
       twoHanded = true;
+      hasSideVents = true;
+      flashScale = 1.05;
       g.add(box(0.054, 0.078, 0.34, sharedMats.gunMetal, 0, 0, -0.07));
       g.add(box(0.050, 0.064, 0.23, sharedMats.olivePoly, 0, 0.002, -0.35));
       g.add(box(0.042, 0.084, 0.21, sharedMats.olivePoly, 0, -0.015, 0.19));
       g.add(cyl(0.012, 0.013, 0.22, sharedMats.darkSteel, 0, 0.010, -0.56));
-      // Compact ACOG optical sight
+      g.add(cyl(0.007, 0.007, 0.012, sharedMats.boreBlack, 0, 0.010, -0.671));
       g.add(cyl(0.020, 0.018, 0.16, sharedMats.darkSteel, 0, 0.066, -0.07));
       g.add(box(0.036, 0.165, 0.062, sharedMats.amberMag, 0, -0.115, -0.15, 0.22));
       g.add(box(0.036, 0.11, 0.044, sharedMats.olivePoly, 0, -0.08, 0.03, -0.22));
-      muzzleZ = -0.69;
+      muzzleY = 0.010;
+      muzzleZ = -0.676;
+      ejectZ = -0.09;
       break;
     }
     case 'aug': {
       twoHanded = true;
-      // Austrian olive bullpup chassis + integrated Swarovski optic + vertical foregrip
+      hasSideVents = true;
+      flashScale = 1.02;
       g.add(box(0.054, 0.092, 0.48, sharedMats.olivePoly, 0, -0.008, -0.04));
       g.add(cyl(0.013, 0.014, 0.26, sharedMats.darkSteel, 0, 0.016, -0.40));
-      g.add(cyl(0.019, 0.019, 0.22, sharedMats.darkSteel, 0, 0.068, -0.08)); // Integrated optic tube
-      g.add(box(0.026, 0.095, 0.030, sharedMats.darkSteel, 0, -0.082, -0.24, 0.12)); // Foregrip
-      g.add(box(0.036, 0.16, 0.062, sharedMats.amberMag, 0, -0.11, 0.14, 0.14)); // Rear bullpup mag
+      g.add(cyl(0.007, 0.007, 0.012, sharedMats.boreBlack, 0, 0.016, -0.531));
+      g.add(cyl(0.019, 0.019, 0.22, sharedMats.darkSteel, 0, 0.068, -0.08));
+      g.add(box(0.026, 0.095, 0.030, sharedMats.darkSteel, 0, -0.082, -0.24, 0.12));
+      g.add(box(0.036, 0.16, 0.062, sharedMats.amberMag, 0, -0.11, 0.14, 0.14));
       g.add(box(0.036, 0.11, 0.044, sharedMats.olivePoly, 0, -0.08, -0.04, -0.18));
-      muzzleZ = -0.55;
+      muzzleY = 0.016;
+      muzzleZ = -0.536;
+      ejectZ = 0.12;
       break;
     }
 
@@ -278,6 +403,8 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
     case 'sg550':
     case 'g3sg1': {
       twoHanded = true;
+      hasSideVents = true;
+      flashScale = weaponId === 'awp' ? 1.52 : 1.24;
       const stockMat = weaponId === 'awp'
         ? sharedMats.awpGreen
         : weaponId === 'g3sg1'
@@ -289,17 +416,18 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
       g.add(box(0.050, 0.10, 0.24, stockMat, 0, -0.025, 0.28));
       g.add(cyl(0.014, 0.017, 0.54, sharedMats.gunMetal, 0, 0.022, -0.61));
       g.add(box(0.036, 0.034, 0.056, sharedMats.darkSteel, 0, 0.022, -0.89));
-      // Telescopic sniper scope
+      g.add(cyl(0.009, 0.009, 0.012, sharedMats.boreBlack, 0, 0.022, -0.919));
       g.add(cyl(0.021, 0.021, 0.29, sharedMats.darkSteel, 0, 0.080, -0.11));
       g.add(cyl(0.030, 0.023, 0.07, sharedMats.darkSteel, 0, 0.080, -0.28));
       g.add(cyl(0.025, 0.021, 0.06, sharedMats.darkSteel, 0, 0.080, 0.05));
-      // Auto-snipers feature extended straight battle-rifle magazine + folded under-barrel bipod
       if (weaponId === 'sg550' || weaponId === 'g3sg1') {
         g.add(box(0.038, 0.15, 0.068, sharedMats.darkSteel, 0, -0.11, -0.14, 0.06));
         g.add(cyl(0.007, 0.007, 0.22, sharedMats.darkSteel, -0.022, -0.035, -0.44));
         g.add(cyl(0.007, 0.007, 0.22, sharedMats.darkSteel, 0.022, -0.035, -0.44));
       }
-      muzzleZ = -0.93;
+      muzzleY = 0.022;
+      muzzleZ = -0.924;
+      ejectZ = -0.12;
       break;
     }
 
@@ -307,107 +435,151 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
     case 'm3':
     case 'xm1014': {
       twoHanded = true;
+      hasSideVents = true;
+      flashScale = 1.42;
       const isPump = weaponId === 'm3';
       const furnMat = isPump ? sharedMats.akWood : sharedMats.darkSteel;
       g.add(box(0.052, 0.074, 0.30, sharedMats.gunMetal, 0, 0.004, -0.06));
       g.add(box(0.044, 0.092, 0.25, furnMat, 0, -0.030, 0.20, -0.20));
-      // Top 12-gauge barrel + lower tubular shell magazine
       g.add(cyl(0.015, 0.016, 0.50, sharedMats.darkSteel, 0, 0.024, -0.46));
+      g.add(cyl(0.011, 0.011, 0.012, sharedMats.boreBlack, 0, 0.024, -0.711));
       g.add(cyl(0.013, 0.013, 0.43, sharedMats.gunMetal, 0, -0.006, -0.42));
-      // Ribbed pump action fore-end
       g.add(cyl(0.024, 0.024, 0.21, furnMat, 0, -0.006, -0.36));
       if (!isPump) {
         g.add(box(0.036, 0.105, 0.044, sharedMats.darkSteel, 0, -0.078, 0.04, -0.22));
       }
-      muzzleZ = -0.73;
+      muzzleY = 0.024;
+      muzzleZ = -0.716;
+      ejectZ = -0.08;
       break;
     }
 
     // --- MACHINE GUN ---
     case 'm249': {
       twoHanded = true;
+      hasSideVents = true;
+      flashScale = 1.30;
       g.add(box(0.068, 0.096, 0.42, sharedMats.gunMetal, 0, 0.006, -0.09));
       g.add(box(0.062, 0.078, 0.24, sharedMats.darkSteel, 0, 0.008, -0.41));
       g.add(cyl(0.015, 0.017, 0.32, sharedMats.darkSteel, 0, 0.020, -0.66));
+      g.add(cyl(0.009, 0.009, 0.012, sharedMats.boreBlack, 0, 0.020, -0.821));
       g.add(box(0.052, 0.096, 0.22, sharedMats.darkSteel, 0, -0.015, 0.22));
-      // Iconic olive 100-round ammo box + visible brass cartridge feed belt!
       g.add(box(0.115, 0.135, 0.13, sharedMats.olivePoly, -0.015, -0.105, -0.14));
       g.add(box(0.055, 0.065, 0.045, sharedMats.brass, -0.038, -0.02, -0.14, 0, 0));
       g.add(box(0.038, 0.11, 0.046, sharedMats.darkSteel, 0, -0.085, 0.04, -0.20));
-      muzzleZ = -0.84;
+      muzzleY = 0.020;
+      muzzleZ = -0.826;
+      ejectX = 0.040;
+      ejectZ = -0.12;
       break;
     }
 
     // --- SUB-MACHINE GUNS (SMGs) ---
     case 'mac10': {
-      // Compact boxy stamped-steel Ingram MAC-10
+      flashScale = 0.90;
       g.add(box(0.048, 0.072, 0.23, sharedMats.darkSteel, 0, 0.018, -0.11));
       g.add(cyl(0.013, 0.014, 0.08, sharedMats.gunMetal, 0, 0.018, -0.26));
+      g.add(cyl(0.008, 0.008, 0.012, sharedMats.boreBlack, 0, 0.018, -0.301));
       g.add(box(0.034, 0.185, 0.044, sharedMats.darkSteel, 0, -0.085, -0.04, -0.08));
-      g.add(box(0.018, 0.055, 0.012, sharedMats.tanPoly, 0, -0.038, -0.21)); // Front strap loop
-      muzzleZ = -0.32;
+      g.add(box(0.018, 0.055, 0.012, sharedMats.tanPoly, 0, -0.038, -0.21));
+      muzzleY = 0.018;
+      muzzleZ = -0.306;
+      ejectZ = -0.11;
       break;
     }
     case 'tmp': {
       twoHanded = true;
+      isSilenced = true;
+      flashScale = 0.36;
       g.add(box(0.046, 0.066, 0.24, sharedMats.darkSteel, 0, 0.016, -0.11));
-      g.add(cyl(0.021, 0.021, 0.20, sharedMats.gunMetal, 0, 0.016, -0.33)); // Thick TMP suppressor
+      g.add(cyl(0.021, 0.021, 0.20, sharedMats.gunMetal, 0, 0.016, -0.33));
+      g.add(cyl(0.008, 0.008, 0.012, sharedMats.boreBlack, 0, 0.016, -0.431));
       g.add(box(0.032, 0.155, 0.042, sharedMats.darkSteel, 0, -0.078, -0.04, -0.10));
-      g.add(box(0.026, 0.085, 0.030, sharedMats.darkSteel, 0, -0.048, -0.19)); // Vertical foregrip
-      muzzleZ = -0.45;
+      g.add(box(0.026, 0.085, 0.030, sharedMats.darkSteel, 0, -0.048, -0.19));
+      muzzleY = 0.016;
+      muzzleZ = -0.436;
+      ejectZ = -0.10;
       break;
     }
     case 'mp5':
     case 'mp9': {
       twoHanded = true;
+      flashScale = 0.88;
       g.add(box(0.050, 0.076, 0.30, sharedMats.gunMetal, 0, 0.006, -0.10));
       g.add(cyl(0.023, 0.023, 0.18, sharedMats.darkSteel, 0, 0.004, -0.33));
       g.add(cyl(0.012, 0.012, 0.10, sharedMats.gunMetal, 0, 0.008, -0.46));
-      g.add(box(0.028, 0.17, 0.042, sharedMats.darkSteel, 0, -0.105, -0.15, 0.26)); // Curved 9mm mag
+      g.add(cyl(0.007, 0.007, 0.012, sharedMats.boreBlack, 0, 0.008, -0.511));
+      g.add(box(0.028, 0.17, 0.042, sharedMats.darkSteel, 0, -0.105, -0.15, 0.26));
       g.add(box(0.038, 0.075, 0.18, sharedMats.darkSteel, 0, -0.01, 0.13));
-      muzzleZ = -0.52;
+      muzzleY = 0.008;
+      muzzleZ = -0.516;
+      ejectZ = -0.11;
       break;
     }
     case 'ump45': {
       twoHanded = true;
+      flashScale = 0.94;
       g.add(box(0.054, 0.082, 0.33, sharedMats.darkSteel, 0, 0.006, -0.11));
       g.add(cyl(0.013, 0.013, 0.13, sharedMats.gunMetal, 0, 0.006, -0.33));
-      g.add(box(0.032, 0.185, 0.046, sharedMats.gunMetal, 0, -0.115, -0.15, 0.04)); // Straight .45 mag
+      g.add(cyl(0.008, 0.008, 0.012, sharedMats.boreBlack, 0, 0.006, -0.396));
+      g.add(box(0.032, 0.185, 0.046, sharedMats.gunMetal, 0, -0.115, -0.15, 0.04));
       g.add(box(0.036, 0.072, 0.19, sharedMats.darkSteel, 0, -0.008, 0.14));
-      muzzleZ = -0.42;
+      muzzleY = 0.006;
+      muzzleZ = -0.402;
+      ejectZ = -0.11;
       break;
     }
     case 'p90': {
       twoHanded = true;
-      // Futuristic ergonomic bullpup P90 frame + translucent amber 50-rd top horizontal mag
+      flashScale = 0.90;
       g.add(box(0.056, 0.095, 0.42, sharedMats.darkSteel, 0, -0.012, -0.06));
-      g.add(box(0.048, 0.028, 0.28, sharedMats.amberMag, 0, 0.050, -0.07)); // 50-rd top magazine!
-      g.add(box(0.038, 0.032, 0.11, sharedMats.gunMetal, 0, 0.080, -0.13)); // Top reflex sight bridge
+      g.add(box(0.048, 0.028, 0.28, sharedMats.amberMag, 0, 0.050, -0.07));
+      g.add(box(0.038, 0.032, 0.11, sharedMats.gunMetal, 0, 0.080, -0.13));
       g.add(cyl(0.011, 0.012, 0.08, sharedMats.gunMetal, 0, 0.008, -0.30));
-      muzzleZ = -0.35;
+      g.add(cyl(0.006, 0.006, 0.012, sharedMats.boreBlack, 0, 0.008, -0.341));
+      muzzleY = 0.008;
+      muzzleZ = -0.346;
+      ejectX = 0.00;
+      ejectY = -0.06;
+      ejectZ = 0.06;
       break;
     }
 
     // --- PISTOLS ---
     case 'deagle': {
+      hasSideVents = true;
+      flashScale = 1.32;
       g.add(box(0.046, 0.064, 0.26, sharedMats.chrome, 0, 0.016, -0.14));
+      g.add(cyl(0.012, 0.012, 0.018, sharedMats.darkSteel, 0, 0.024, -0.273));
+      g.add(cyl(0.009, 0.009, 0.010, sharedMats.boreBlack, 0, 0.024, -0.279));
       g.add(box(0.040, 0.115, 0.052, sharedMats.darkSteel, 0, -0.06, -0.03, -0.22));
-      muzzleZ = -0.30;
+      muzzleY = 0.024;
+      muzzleZ = -0.284;
+      ejectX = 0.026;
+      ejectY = 0.038;
+      ejectZ = -0.13;
       break;
     }
     case 'elite': {
-      // Twin Beretta 92FS pistols (silver right + blued steel left!)
+      flashScale = 0.86;
       const rightX = isFirstPerson ? 0.07 : 0.0;
       g.add(box(0.038, 0.054, 0.23, sharedMats.chrome, rightX, 0.014, -0.12));
       g.add(cyl(0.010, 0.010, 0.06, sharedMats.darkSteel, rightX, 0.020, -0.25));
+      g.add(cyl(0.006, 0.006, 0.010, sharedMats.boreBlack, rightX, 0.020, -0.279));
       g.add(box(0.035, 0.108, 0.046, sharedMats.darkSteel, rightX, -0.058, -0.03, -0.20));
       if (isFirstPerson) {
         const leftX = -0.26;
         g.add(box(0.038, 0.054, 0.23, sharedMats.gunMetal, leftX, 0.014, -0.12));
         g.add(cyl(0.010, 0.010, 0.06, sharedMats.chrome, leftX, 0.020, -0.25));
+        g.add(cyl(0.006, 0.006, 0.010, sharedMats.boreBlack, leftX, 0.020, -0.279));
         g.add(box(0.035, 0.108, 0.046, sharedMats.darkSteel, leftX, -0.058, -0.03, -0.20));
       }
-      muzzleZ = -0.29;
+      muzzleX = rightX;
+      muzzleY = 0.020;
+      muzzleZ = -0.285;
+      ejectX = rightX + 0.022;
+      ejectY = 0.036;
+      ejectZ = -0.12;
       break;
     }
     case 'p228':
@@ -415,6 +587,8 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
     case 'usps':
     case 'glock': {
       const silenced = weaponId === 'usps';
+      isSilenced = silenced;
+      flashScale = silenced ? 0.38 : 0.82;
       const slideMat = silenced
         ? sharedMats.chrome
         : weaponId === 'fiveseven'
@@ -425,17 +599,25 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
       g.add(box(0.036, 0.105, 0.046, sharedMats.darkSteel, 0, -0.058, -0.03, -0.2));
       if (silenced) {
         g.add(cyl(0.017, 0.017, 0.19, sharedMats.darkSteel, 0, 0.014, -0.30));
-        muzzleZ = -0.41;
+        g.add(cyl(0.007, 0.007, 0.010, sharedMats.boreBlack, 0, 0.014, -0.395));
+        muzzleY = 0.014;
+        muzzleZ = -0.400;
       } else {
-        muzzleZ = -0.23;
+        const tipZ = -0.11 - slideLen * 0.5;
+        g.add(cyl(0.009, 0.009, 0.016, sharedMats.darkSteel, 0, 0.020, tipZ - 0.004));
+        g.add(cyl(0.006, 0.006, 0.010, sharedMats.boreBlack, 0, 0.020, tipZ - 0.009));
+        muzzleY = 0.020;
+        muzzleZ = tipZ - 0.014;
       }
+      ejectX = 0.022;
+      ejectY = 0.034;
+      ejectZ = -0.11;
       break;
     }
 
     // --- CT TACTICAL BALLISTIC SHIELD ---
     case 'shield': {
       if (isFirstPerson) {
-        // Angled SWAT ballistic shield on left/front with large see-through armored glass visor!
         const sh = new THREE.Group();
         sh.position.set(-0.18, 0.03, -0.24);
         sh.rotation.y = 0.20;
@@ -447,7 +629,6 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
         sh.add(box(0.36, 0.016, 0.032, sharedMats.ctBand, 0, -0.06, -0.005));
         g.add(sh);
       } else {
-        // Full-height third-person SWAT ballistic shield protecting torso & head!
         const sh = new THREE.Group();
         sh.position.set(0.06, 0.10, -0.24);
         sh.add(box(0.56, 0.24, 0.035, sharedMats.shieldBody, 0, 0.34, 0));
@@ -490,17 +671,85 @@ export function buildWeaponMesh(weaponId, team = 'CT', isFirstPerson = true) {
     }
   }
 
+  // 3D Volumetric Multi-Plane Additive Muzzle Blast Rig anchored strictly at barrel crown
   const flash = new THREE.Group();
-  const f1 = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.20), sharedMats.muzzleFlash);
-  const f2 = f1.clone();
-  f2.rotation.z = Math.PI / 4;
-  flash.add(f1, f2);
-  flash.position.set(weaponId === 'elite' && isFirstPerson ? 0.07 : 0, 0.016, muzzleZ);
+  const coronaMat = new THREE.MeshBasicMaterial({
+    map: muzzleCoronaTex,
+    color: isSilenced ? 0x9bb8d4 : 0xffe8b0,
+    transparent: true,
+    opacity: isSilenced ? 0.34 : 0.95,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const jetMat = new THREE.MeshBasicMaterial({
+    map: muzzleJetTex,
+    color: isSilenced ? 0x8da8c4 : 0xffbe62,
+    transparent: true,
+    opacity: isSilenced ? 0.28 : 0.92,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+
+  const coronaSize = 0.14 * flashScale;
+  const coronaMesh = new THREE.Mesh(new THREE.PlaneGeometry(coronaSize, coronaSize), coronaMat);
+  coronaMesh.position.z = -0.006;
+  flash.add(coronaMesh);
+
+  // Crossed axial propellant flame plumes projecting forward along -Z out of the barrel mouth
+  const jetGroup = new THREE.Group();
+  const jetLen = 0.25 * flashScale;
+  const jetThick = 0.12 * flashScale;
+  const jetGeo = new THREE.PlaneGeometry(jetLen, jetThick);
+  const jetVert = new THREE.Mesh(jetGeo, jetMat);
+  jetVert.rotation.y = Math.PI * 0.5; // u=0 at barrel mouth (z~0), u=1 shooting forward (-Z)
+  jetVert.position.z = -jetLen * 0.44;
+  jetGroup.add(jetVert);
+
+  const jetHorizWrap = new THREE.Group();
+  jetHorizWrap.rotation.z = Math.PI * 0.5;
+  jetHorizWrap.add(jetVert.clone());
+  jetGroup.add(jetHorizWrap);
+
+  // Side compensator / muzzle-brake gas vents for high-pressure rifles, shotguns, LMG & .50 Deagle
+  if (hasSideVents && !isSilenced) {
+    const ventGeo = new THREE.PlaneGeometry(jetLen * 0.58, jetThick * 0.68);
+    for (const side of [-1, 1]) {
+      const vent = new THREE.Mesh(ventGeo, jetMat);
+      vent.rotation.y = Math.PI * 0.5 - side * 0.88;
+      vent.position.set(side * jetLen * 0.20, 0.004, -jetLen * 0.14);
+      jetGroup.add(vent);
+    }
+  }
+  flash.add(jetGroup);
+
+  flash.position.set(muzzleX, muzzleY, muzzleZ);
   flash.visible = false;
+  flash.userData = {
+    coronaMesh,
+    jetGroup,
+    coronaMat,
+    jetMat,
+    baseScale: flashScale,
+    isSilenced,
+    maxCoronaOpacity: isSilenced ? 0.34 : 0.96,
+    maxJetOpacity: isSilenced ? 0.28 : 0.92
+  };
   g.add(flash);
 
+  // Ejection port anchor for spinning brass shell casings
+  const ejectPort = new THREE.Object3D();
+  ejectPort.position.set(ejectX, ejectY, ejectZ);
+  g.add(ejectPort);
+
   g.userData.muzzleFlash = flash;
-  g.userData.muzzlePos = new THREE.Vector3(0, 0.016, muzzleZ);
+  g.userData.muzzlePos = new THREE.Vector3(muzzleX, muzzleY, muzzleZ);
+  g.userData.muzzleRightX = isFirstPerson && weaponId === 'elite' ? 0.07 : muzzleX;
+  g.userData.muzzleLeftX = isFirstPerson && weaponId === 'elite' ? -0.26 : muzzleX;
+  g.userData.ejectPort = ejectPort;
+  g.userData.isSilenced = isSilenced;
+  g.userData.flashScale = flashScale;
   g.userData.twoHanded = twoHanded;
   return g;
 }

@@ -16,7 +16,7 @@ import {
 } from './physics-weapons.js';
 import { getWeaponShopIcon } from './weapon-icons.js';
 import { buildDust2Map, getDust2Callout, updateDust2Doors, resetDust2Doors } from './map-dust2.js';
-import { buildWeaponMesh, createSoldierMesh, preloadCharacterModels, updateSoldierPose } from './models.js';
+import { GUN_SMOKE_TEX, buildWeaponMesh, createSoldierMesh, preloadCharacterModels, updateSoldierPose } from './models.js';
 import { createBotEntity, botPerformBuy, computeBotInput } from './bots.js';
 import { TouchControlsAndEditor } from './hud-editor.js';
 
@@ -68,13 +68,24 @@ class CS2Dust2Game {
     this.world = buildDust2Map(this.scene);
     preloadCharacterModels();
 
-    // First-Person Viewmodel Rig attached to Camera
+    // First-Person Viewmodel Rig & Dynamic Muzzle Flash Light attached to Camera
     this.viewmodelRig = new THREE.Group();
     this.camera.add(this.viewmodelRig);
+    this.muzzleLight = new THREE.PointLight(0xffa84c, 0, 6.2, 2);
+    this.muzzleLight.position.set(0.24, -0.16, -0.88);
+    this.camera.add(this.muzzleLight);
     this.currentViewWeaponId = null;
     this.viewWeaponMesh = null;
     this.recoilKickPitch = 0;
     this.recoilKickZ = 0;
+    this.fpFlashAge = 999;
+    this.fpFlashDuration = 0.056;
+
+    // Shared reusable geometries/materials for muzzle exhaust & brass shell casings
+    this.shellGeo = new THREE.CylinderGeometry(0.0042, 0.0042, 0.022, 6);
+    this.shellGeo.rotateZ(Math.PI * 0.5);
+    this.shellMat = new THREE.MeshStandardMaterial({ color: 0xd9ab3c, roughness: 0.28, metalness: 0.68 });
+    this.emberGeo = new THREE.SphereGeometry(0.0085, 4, 4);
 
     // Planted / Dropped C4 3D World Mesh
     this.worldC4Mesh = buildWeaponMesh('c4', 'T', false);
@@ -82,8 +93,10 @@ class CS2Dust2Game {
     this.worldC4Mesh.visible = false;
     this.scene.add(this.worldC4Mesh);
 
-    // Visual Effects Pools (Tracers, Impacts, GoldSrc Bullet Decals, Grenades, Smokes)
+    // Visual Effects Pools (Tracers, Muzzle Exhaust, Shells, Impacts, Bullet Decals, Grenades, Smokes)
     this.fxTracers = [];
+    this.fxMuzzleExhaust = [];
+    this.activeTpFlashes = [];
     this.fxImpacts = [];
     this.bulletDecals = [];
     this.activeProjectiles = [];
@@ -1084,6 +1097,9 @@ class CS2Dust2Game {
     if (!weaponId) weaponId = 'knife';
     this.localPlayer.activeWeapon = weaponId;
     this.reloadEndsAt = 0;
+    this.fpFlashDuration = 0;
+    this.fpFlashAge = 0;
+    if (this.muzzleLight) this.muzzleLight.intensity = 0;
     if (!WEAPONS[weaponId]?.hasScope) {
       this.setScopeLevel(0);
     }
@@ -1147,7 +1163,7 @@ class CS2Dust2Game {
     if (!wep || !wep.hasScope || !this.localPlayer.alive) return;
     const maxLevels = wep.singleZoom ? 2 : 3;
     this.setScopeLevel((this.scopeLevel + 1) % maxLevels);
-    this.sound.playUiTone(520 + this.scopeLevel * 180, 0.04);
+    this.sound.playScopeClick();
   }
 
   setScopeLevel(level) {
@@ -1159,7 +1175,7 @@ class CS2Dust2Game {
     if (level === 0) {
       this.camera.fov = 75;
     } else if (isTacticalSingleZoom) {
-      // Classic CS 1.6 Krieg 552 / Bullpup AUG 1.5x Combat Zoom (retains crosshair)
+      // Classic CS 1.6 Krieg 552 / Bullpup AUG 1.5x Combat Zoom (retains crosshair & viewmodel)
       this.camera.fov = 48;
     } else {
       this.camera.fov = level === 2 ? 18 : 36;
@@ -1184,7 +1200,145 @@ class CS2Dust2Game {
 
     this.setScopeLevel(0);
     this.reloadEndsAt = nowMs + wep.reloadTime * 1000;
-    this.sound.playReload();
+    this.sound.playReload(wep.reloadTime);
+  }
+
+  syncLocalCameraAndViewmodel(nowMs) {
+    const lp = this.localPlayer;
+    if (!lp || !lp.alive) return;
+    this.camera.position.set(lp.x, lp.y + lp.eyeHeight, lp.z);
+    this.camera.rotation.set(lp.pitch, lp.yaw, 0, 'YXZ');
+
+    if (this.viewWeaponMesh) {
+      const activeWep = WEAPONS[lp.activeWeapon];
+      const showSniperMask = this.scopeLevel > 0 && !activeWep?.singleZoom;
+      this.viewWeaponMesh.visible = !showSniperMask;
+      const horizSpeed = Math.hypot(lp.vx || 0, lp.vz || 0);
+      const bob = lp.onGround ? Math.sin(nowMs * 0.011) * Math.min(0.012, horizSpeed * 0.0022) : 0.008;
+      const reloadDip = this.reloadEndsAt > nowMs ? -0.11 : 0;
+      this.viewWeaponMesh.position.set(
+        0.24 + bob * 0.6,
+        -0.22 + Math.abs(bob) + reloadDip,
+        -0.35 + this.recoilKickZ
+      );
+      this.viewWeaponMesh.rotation.x = this.recoilKickPitch + (this.reloadEndsAt > nowMs ? -0.35 : 0);
+    }
+    this.camera.updateMatrixWorld(true);
+  }
+
+  triggerMuzzleBlastGroup(flashGroup, isFirstPerson = true) {
+    if (!flashGroup) return;
+    const ud = flashGroup.userData || {};
+    const roll = Math.random() * Math.PI * 2;
+    if (ud.coronaMesh) {
+      ud.coronaMesh.rotation.z = roll;
+      ud.coronaMesh.scale.setScalar(0.85 + Math.random() * 0.35);
+    }
+    if (ud.jetGroup) {
+      ud.jetGroup.rotation.z = roll * 0.7;
+      ud.jetGroup.scale.set(0.88, 0.88, 0.75);
+    }
+    if (ud.coronaMat) ud.coronaMat.opacity = ud.maxCoronaOpacity ?? 0.95;
+    if (ud.jetMat) ud.jetMat.opacity = ud.maxJetOpacity ?? 0.90;
+    flashGroup.visible = true;
+
+    if (isFirstPerson) {
+      const dur = ud.isSilenced ? 0.038 : 0.058;
+      this.fpFlashAge = 0;
+      this.fpFlashDuration = dur;
+      this.fpFlashPeakLight = ud.isSilenced ? 0.28 : (2.35 * (ud.baseScale || 1));
+      if (this.muzzleLight) {
+        this.muzzleLight.position.set(flashGroup.position.x + 0.24, -0.15, flashGroup.position.z - 0.32);
+        this.muzzleLight.intensity = this.fpFlashPeakLight;
+      }
+    } else {
+      const existing = this.activeTpFlashes.find((x) => x.flash === flashGroup);
+      const dur = ud.isSilenced ? 0.042 : 0.062;
+      if (existing) {
+        existing.age = 0;
+        existing.dur = dur;
+      } else {
+        this.activeTpFlashes.push({ flash: flashGroup, age: 0, dur });
+      }
+    }
+  }
+
+  getShooterMuzzleData(shooter, wep, isLocalShooter, nowMs) {
+    const cosP = Math.cos(shooter.pitch || 0);
+    const fwd = {
+      x: -Math.sin(shooter.yaw || 0) * cosP,
+      y: Math.sin(shooter.pitch || 0),
+      z: -Math.cos(shooter.yaw || 0) * cosP
+    };
+    const right = {
+      x: Math.cos(shooter.yaw || 0),
+      y: 0,
+      z: -Math.sin(shooter.yaw || 0)
+    };
+
+    if (isLocalShooter) {
+      this.syncLocalCameraAndViewmodel(nowMs);
+      const sniperScoped = this.scopeLevel > 0 && !wep.singleZoom;
+      const mf = this.viewWeaponMesh?.userData?.muzzleFlash;
+      if (!sniperScoped && mf) {
+        const mPos = new THREE.Vector3();
+        mf.getWorldPosition(mPos);
+        const ePos = new THREE.Vector3();
+        if (this.viewWeaponMesh.userData.ejectPort) {
+          this.viewWeaponMesh.userData.ejectPort.getWorldPosition(ePos);
+        } else {
+          ePos.copy(mPos);
+        }
+        return {
+          muzzlePos: { x: mPos.x, y: mPos.y, z: mPos.z },
+          ejectPos: { x: ePos.x, y: ePos.y, z: ePos.z },
+          fwd,
+          right
+        };
+      }
+      // Scoped sniper bore origin slightly ahead along rifle barrel axis
+      const eyeY = shooter.y + (shooter.eyeHeight || 1.62);
+      return {
+        muzzlePos: {
+          x: shooter.x + fwd.x * 0.72 + right.x * 0.04,
+          y: eyeY + fwd.y * 0.72 - 0.05,
+          z: shooter.z + fwd.z * 0.72 + right.z * 0.04
+        },
+        ejectPos: null,
+        fwd,
+        right
+      };
+    }
+
+    // Third-person bot or remote Wi-Fi player: read exact 3D weapon barrel muzzle node
+    const sMesh = this.characterMeshes.get(shooter.id);
+    const tpFlash = sMesh?.userData?.thirdPersonFlash;
+    if (sMesh && tpFlash) {
+      sMesh.updateMatrixWorld(true);
+      const mPos = new THREE.Vector3();
+      tpFlash.getWorldPosition(mPos);
+      return {
+        muzzlePos: { x: mPos.x, y: mPos.y, z: mPos.z },
+        ejectPos: {
+          x: mPos.x - fwd.x * 0.32 + right.x * 0.04,
+          y: mPos.y - fwd.y * 0.32 + 0.02,
+          z: mPos.z - fwd.z * 0.32 + right.z * 0.04
+        },
+        fwd,
+        right
+      };
+    }
+
+    return {
+      muzzlePos: {
+        x: shooter.x + fwd.x * 0.56 + right.x * 0.16,
+        y: shooter.y + (shooter.isCrouching ? 0.96 : 1.38) + fwd.y * 0.35,
+        z: shooter.z + fwd.z * 0.56 + right.z * 0.16
+      },
+      ejectPos: null,
+      fwd,
+      right
+    };
   }
 
   tryFireWeapon(nowMs) {
@@ -1207,7 +1361,7 @@ class CS2Dust2Game {
     if (wep.magSize > 0) {
       const curAmmo = this.localPlayer.ammo[wid] ?? 0;
       if (curAmmo <= 0) {
-        this.sound.playUiTone(240, 0.05);
+        this.sound.playDryFireClick();
         this.startReload(nowMs);
         return;
       }
@@ -1223,23 +1377,28 @@ class CS2Dust2Game {
     }
     this.lastShotAt = nowMs;
 
-    // Viewmodel recoil kick & muzzle flash
-    this.recoilKickPitch = Math.min(0.14, this.recoilKickPitch + wep.recoilPitch * 1.4);
-    this.recoilKickZ = Math.min(0.09, this.recoilKickZ + 0.045);
-
+    // Position active barrel muzzle BEFORE reading world muzzle coordinates (alternates left/right on Dual Elites!)
     if (this.viewWeaponMesh?.userData?.muzzleFlash && wep.magSize > 0) {
       const mf = this.viewWeaponMesh.userData.muzzleFlash;
       if (wep.dualWield) {
         this.dualShotToggle = !this.dualShotToggle;
-        mf.position.x = this.dualShotToggle ? -0.26 : 0.07;
+        const barrelX = this.dualShotToggle
+          ? (this.viewWeaponMesh.userData.muzzleLeftX ?? -0.26)
+          : (this.viewWeaponMesh.userData.muzzleRightX ?? 0.07);
+        mf.position.x = barrelX;
+        if (this.viewWeaponMesh.userData.ejectPort) {
+          this.viewWeaponMesh.userData.ejectPort.position.x = barrelX + (this.dualShotToggle ? -0.022 : 0.022);
+        }
       }
-      mf.visible = true;
-      mf.rotation.z = Math.random() * Math.PI;
-      setTimeout(() => { mf.visible = false; }, 42);
+      this.triggerMuzzleBlastGroup(mf, true);
     }
 
-    // Perform shot raycast (supports multi-pellet buckshot for M3 & XM1014)
-    this.executeCharacterShot(this.localPlayer, wid, true);
+    // Perform shot raycast, muzzle exhaust & tracer from exact barrel crown
+    this.executeCharacterShot(this.localPlayer, wid, true, nowMs);
+
+    // Viewmodel recoil kick applied smoothly after muzzle origin capture
+    this.recoilKickPitch = Math.min(0.14, this.recoilKickPitch + wep.recoilPitch * 1.4);
+    this.recoilKickZ = Math.min(0.09, this.recoilKickZ + 0.045);
 
     // Only bolt-action sniper rifles (AWP & Schmidt Scout) unscope after each shot!
     if (wep.boltAction && this.scopeLevel > 0) {
@@ -1247,13 +1406,19 @@ class CS2Dust2Game {
     }
   }
 
-  executeCharacterShot(shooter, weaponId, isLocalShooter = false) {
+  executeCharacterShot(shooter, weaponId, isLocalShooter = false, nowMs = performance.now()) {
     const wep = WEAPONS[weaponId] || WEAPONS.knife;
-    const origin = {
+    const eyeOrigin = {
       x: shooter.x,
       y: shooter.y + (shooter.eyeHeight || 1.62),
       z: shooter.z
     };
+
+    // Compute exact 3D barrel muzzle & ejection port world positions BEFORE recoil camera kick
+    const isFirearm = wep.magSize > 0;
+    const muzzleData = isFirearm
+      ? this.getShooterMuzzleData(shooter, wep, isLocalShooter, nowMs)
+      : null;
 
     // Compute spread from velocity, jump, crouch, scope, or bot override
     const speed = Math.hypot(shooter.vx || 0, shooter.vz || 0);
@@ -1271,36 +1436,39 @@ class CS2Dust2Game {
       ? computeSprayOffset(wep, this.sprayIndex, shooter.isCrouching)
       : { pitchOffset: 0, yawOffset: 0 };
 
-    // Subtle camera punch on local player (once per trigger pull)
+    const listenerPos = { x: this.localPlayer.x, y: this.localPlayer.y + 1.6, z: this.localPlayer.z };
+    this.sound.playWeaponFire(weaponId, isLocalShooter ? null : listenerPos, eyeOrigin);
+
+    if (!isLocalShooter && isFirearm) {
+      const sMesh = this.characterMeshes.get(shooter.id);
+      if (sMesh?.userData?.rigged) {
+        sMesh.userData.rigged.recoilTimer = 0.11;
+      }
+      if (sMesh?.userData?.thirdPersonFlash) {
+        this.triggerMuzzleBlastGroup(sMesh.userData.thirdPersonFlash, false);
+      }
+    }
+
+    // Spawn realistic propellant gas smoke exhaust, incandescent embers & spinning brass shell casing at barrel/port!
+    if (isFirearm && muzzleData) {
+      this.spawnMuzzleExhaustAndShell(shooter, wep, muzzleData, isLocalShooter);
+    }
+
+    const pelletCount = Math.max(1, wep.pellets || 1);
+    let triggeredLocalHitmarker = false;
+    let localHeadshotHit = false;
+    const baseYaw = shooter.yaw;
+    const basePitch = shooter.pitch;
+
+    // Subtle camera punch on local player (once per trigger pull, after capturing clean aim & muzzle)
     if (isLocalShooter && wep.recoilPitch > 0) {
       this.localPlayer.pitch = Math.min(1.46, this.localPlayer.pitch + wep.recoilPitch * 0.45);
       this.localPlayer.yaw += spray.yawOffset * 0.15;
     }
 
-    const listenerPos = { x: this.localPlayer.x, y: this.localPlayer.y + 1.6, z: this.localPlayer.z };
-    this.sound.playWeaponFire(weaponId, isLocalShooter ? null : listenerPos, origin);
-
-    if (!isLocalShooter && wep.magSize > 0) {
-      const sMesh = this.characterMeshes.get(shooter.id);
-      if (sMesh?.userData?.rigged) {
-        sMesh.userData.rigged.recoilTimer = 0.11;
-      }
-      const tpFlash = sMesh?.userData?.thirdPersonFlash;
-      if (tpFlash) {
-        tpFlash.visible = true;
-        tpFlash.rotation.z = Math.random() * Math.PI;
-        setTimeout(() => { tpFlash.visible = false; }, 45);
-      }
-    }
-
-    const pelletCount = Math.max(1, wep.pellets || 1);
-    const isFirearm = wep.magSize > 0;
-    let triggeredLocalHitmarker = false;
-    let localHeadshotHit = false;
-
     for (let p = 0; p < pelletCount; p++) {
-      const finalYaw = shooter.yaw + spray.yawOffset + (Math.random() - 0.5) * spread * 2;
-      const finalPitch = Math.max(-1.5, Math.min(1.5, shooter.pitch + spray.pitchOffset + (Math.random() - 0.5) * spread * 2));
+      const finalYaw = baseYaw + spray.yawOffset + (Math.random() - 0.5) * spread * 2;
+      const finalPitch = Math.max(-1.5, Math.min(1.5, basePitch + spray.pitchOffset + (Math.random() - 0.5) * spread * 2));
 
       const cosP = Math.cos(finalPitch);
       const dir = {
@@ -1309,10 +1477,10 @@ class CS2Dust2Game {
         z: -Math.cos(finalYaw) * cosP
       };
 
-      const worldHit = raycastWorld(origin, dir, wep.range, this.world, false);
+      const worldHit = raycastWorld(eyeOrigin, dir, wep.range, this.world, false);
       const maxCharDist = worldHit ? worldHit.distance : wep.range;
       const charHit = raycastCharacters(
-        origin,
+        eyeOrigin,
         dir,
         maxCharDist,
         shooter.id,
@@ -1321,16 +1489,18 @@ class CS2Dust2Game {
         this.getAllCharacters()
       );
 
+      const hitDist = charHit ? charHit.distance : (worldHit ? worldHit.distance : wep.range);
       const endPoint = charHit
         ? charHit.point
         : (worldHit ? worldHit.point : {
-            x: origin.x + dir.x * wep.range,
-            y: origin.y + dir.y * wep.range,
-            z: origin.z + dir.z * wep.range
+            x: eyeOrigin.x + dir.x * wep.range,
+            y: eyeOrigin.y + dir.y * wep.range,
+            z: eyeOrigin.z + dir.z * wep.range
           });
 
-      if (isFirearm) {
-        this.spawnBulletTracer(origin, endPoint);
+      const tracerStart = muzzleData ? muzzleData.muzzlePos : eyeOrigin;
+      if (isFirearm && hitDist >= 1.15) {
+        this.spawnBulletTracer(tracerStart, endPoint);
       }
 
       if (charHit) {
@@ -1349,7 +1519,8 @@ class CS2Dust2Game {
             action: {
               kind: 'client_shot',
               weaponId,
-              origin,
+              origin: eyeOrigin,
+              tracerStart,
               endPoint,
               hitTargetId: charHit.target.id,
               hitZone: charHit.zone,
@@ -1365,7 +1536,7 @@ class CS2Dust2Game {
       }
 
       if (this.isOnline && p === 0) {
-        const evt = { kind: 'fx_shot', shooterId: shooter.id, weaponId, origin, endPoint };
+        const evt = { kind: 'fx_shot', shooterId: shooter.id, weaponId, origin: eyeOrigin, tracerStart, endPoint };
         if (this.isHost) this.broadcastHostEvent(evt);
         else if (isLocalShooter) this.wsSend({ type: 'player_action', action: evt });
       }
@@ -1895,58 +2066,46 @@ class CS2Dust2Game {
 
   buildItemStatBarsHtml(item) {
     const wep = WEAPONS[item.id];
+    let rows;
     if (wep && wep.magSize > 0) {
       const totalBurstDmg = wep.damage * (wep.pellets || 1);
-      const dmgPct = Math.min(100, Math.round((totalBurstDmg / 120) * 100));
+      const dmgVal = wep.pellets > 1 ? `${wep.damage}×${wep.pellets}` : String(wep.damage);
+      const dmgPct = Math.min(100, Math.round((totalBurstDmg / 118) * 100));
       const penPct = Math.min(100, Math.round((wep.armorPen || 0.5) * 100));
-      const ammoCapLabel = `${wep.magSize}/${wep.reserveAmmo}`;
-      const rpmPct = Math.min(100, Math.round((wep.rpm / 900) * 100));
-      return `
-        <div class="buy-stat-bars">
-          <div class="buy-stat-cell">
-            <span>Урон ${wep.pellets > 1 ? `${wep.damage}×${wep.pellets}` : wep.damage}</span>
-            <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${dmgPct}%"></div></div>
-          </div>
-          <div class="buy-stat-cell">
-            <span>Броня ${penPct}%</span>
-            <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${penPct}%"></div></div>
-          </div>
-          <div class="buy-stat-cell">
-            <span>Боезапас ${ammoCapLabel}</span>
-            <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${rpmPct}%"></div></div>
-          </div>
-        </div>
-      `;
+      const ammoVal = `${wep.magSize}/${wep.reserveAmmo}`;
+      const rpmPct = Math.min(100, Math.round((wep.rpm / 880) * 100));
+      rows = [
+        ['Урон', dmgVal, dmgPct],
+        ['Броня', `${penPct}%`, penPct],
+        ['Запас', ammoVal, Math.max(22, rpmPct)]
+      ];
+    } else {
+      const eqRows = {
+        knife:         [['Урон', '55', 65],     ['Бег', '100%', 100],   ['Бонус', '$1500', 100]],
+        shield:        [['Защита', '88%', 88],  ['Визор', 'Броня', 95], ['Удар', '45', 55]],
+        kevlar:        [['Броня', '100', 100],  ['Торс', '100%', 100],  ['Шлем', 'Нет', 8]],
+        kevlar_helmet: [['Броня', '100', 100],  ['Торс', '100%', 100],  ['Шлем', '100%', 100]],
+        flash:         [['Вспышка', '2.9с', 96],['Радиус', '34м', 88],  ['Лимит', '2 шт.', 75]],
+        he:            [['Взрыв', '96', 86],    ['Радиус', '8.5м', 78], ['Фугас', 'M67', 84]],
+        smoke:         [['Завеса', '16.5с', 95],['Радиус', '4.4м', 85], ['Обзор', 'Блок', 100]],
+        nvg:           [['Режим', 'ИК-ПНВ', 94],['Тень', '+140%', 95],  ['Кнопка', 'N', 100]],
+        defuse_kit:    [['Время', '5.0с', 100], ['Темп', '×2', 100],    ['Отряд', 'CT', 100]],
+        c4:            [['Таймер', '40с', 100], ['Плент', 'А / Б', 100],['Отряд', 'T', 100]]
+      };
+      rows = eqRows[item.id] || [['Класс', 'CS 1.6', 85], ['Эффект', '100%', 90], ['Слот', 'Спец', 80]];
     }
 
-    // Tactical equipment & melee stat summary bars
-    const eqMeta = {
-      knife: ['Урон 55', 65, 'Скорость 100%', 100, 'Награда $1500', 100],
-      shield: ['Защита 88%', 88, 'Бронестекло', 95, 'Удар 45', 55],
-      kevlar: ['Броня 100', 100, 'Торс/Живот', 80, 'Голова 0%', 8],
-      kevlar_helmet: ['Броня 100', 100, 'Торс + Шлем', 100, 'Защита головы', 95],
-      flash: ['Ослепление', 96, 'Радиус 34м', 88, 'Макс 2 шт.', 70],
-      he: ['Взрыв 96', 86, 'Радиус 8.5м', 78, 'Осколки', 84],
-      smoke: ['Дым 16.5с', 95, 'Радиус 4.4м', 85, 'Блок обзора', 100],
-      nvg: ['Усиление ИК', 92, 'Туннели/Тень', 95, 'Клавиша N', 100],
-      defuse_kit: ['Сапёр 5.0с', 100, 'Ускорение ×2', 100, 'Только CT', 100],
-      c4: ['Таймер 40с', 100, 'Точки А / Б', 100, 'Только T', 100]
-    }[item.id] || ['Тактика', 80, 'Снаряжение', 80, 'CS 1.6', 90];
-
     return `
-      <div class="buy-stat-bars">
-        <div class="buy-stat-cell">
-          <span>${eqMeta[0]}</span>
-          <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${eqMeta[1]}%"></div></div>
-        </div>
-        <div class="buy-stat-cell">
-          <span>${eqMeta[2]}</span>
-          <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${eqMeta[3]}%"></div></div>
-        </div>
-        <div class="buy-stat-cell">
-          <span>${eqMeta[4]}</span>
-          <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${eqMeta[5]}%"></div></div>
-        </div>
+      <div class="buy-card-stats">
+        ${rows.map(([label, val, pct]) => `
+          <div class="buy-stat-row">
+            <div class="buy-stat-meta">
+              <span class="buy-stat-label">${this.escapeHtml(label)}</span>
+              <strong class="buy-stat-val">${this.escapeHtml(val)}</strong>
+            </div>
+            <div class="buy-stat-track"><div class="buy-stat-fill" style="inline-size:${pct}%"></div></div>
+          </div>
+        `).join('')}
       </div>
     `;
   }
@@ -2046,7 +2205,7 @@ class CS2Dust2Game {
       `;
     }
 
-    // 3. Render Category Title & Right 3-Column Detailed Weapon Cards
+    // 3. Render Category Title & Right 3-Column Universal 16:9 Weapon Cards
     const activeCatObj = BUY_CATEGORIES.find((c) => c.id === this.activeBuyCategory) || BUY_CATEGORIES[0];
     const catHeading = document.getElementById('buy-category-heading');
     if (catHeading) {
@@ -2069,32 +2228,33 @@ class CS2Dust2Game {
       const badgeLabel = item.team === 'CT' ? 'Только CT' : (item.team === 'T' ? 'Только T' : 'Общее');
       const priceClass = st.alreadyOwned ? 'owned' : (st.cantAfford ? 'cant-afford' : '');
       const caliberLabel = wep?.caliber || item.category;
+      const descText = (item.desc || '').trim();
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `buy-card${st.alreadyOwned ? ' owned-card' : ''}`;
+      btn.className = `buy-card${st.alreadyOwned ? ' owned-card' : ''}${descText ? '' : ' no-desc'}`;
       btn.dataset.itemId = item.id;
       btn.disabled = st.disabled;
 
       btn.innerHTML = `
         <div class="buy-card-head">
-          <div>
-            <div class="buy-official-name">${this.escapeHtml(item.officialName || item.name)}</div>
-            <div class="buy-proto-line">
-              <span class="buy-proto-tag">(${this.escapeHtml(item.protoName || wep?.proto || item.id)})</span>
-              <span class="buy-team-badge ${badgeClass}">${badgeLabel}</span>
-            </div>
+          <div class="buy-title-inline" title="${this.escapeHtml(item.name)}">
+            <span class="buy-official-name">${this.escapeHtml(item.officialName || item.name)}</span>
+            <span class="buy-proto-tag">(${this.escapeHtml(item.protoName || wep?.proto || item.id)})</span>
           </div>
           <span class="buy-price ${priceClass}">${this.escapeHtml(st.statusLabel)}</span>
         </div>
 
-        <div class="buy-icon-stage">
-          <img class="buy-icon-img" src="${iconUrl}" alt="${this.escapeHtml(item.name)}" loading="eager" />
-          <span class="buy-caliber-chip">${this.escapeHtml(caliberLabel)}</span>
+        <div class="buy-card-upper">
+          ${this.buildItemStatBarsHtml(item)}
+          <div class="buy-icon-stage">
+            <span class="buy-team-badge ${badgeClass}">${badgeLabel}</span>
+            <img class="buy-icon-img" src="${iconUrl}" alt="${this.escapeHtml(item.name)}" loading="eager" />
+            <span class="buy-caliber-chip">${this.escapeHtml(caliberLabel)}</span>
+          </div>
         </div>
 
-        ${this.buildItemStatBarsHtml(item)}
-        <div class="buy-desc">${this.escapeHtml(item.desc)}</div>
+        ${descText ? `<div class="buy-card-footer"><div class="buy-desc">${this.escapeHtml(descText)}</div></div>` : ''}
       `;
 
       btn.addEventListener('click', () => this.purchaseItem(item));
@@ -2237,18 +2397,33 @@ class CS2Dust2Game {
 
     switch (action.kind) {
       case 'client_shot': {
-        this.spawnBulletTracer(action.origin, action.endPoint);
+        const startPt = action.tracerStart || action.origin;
+        this.spawnBulletTracer(startPt, action.endPoint);
         this.sound.playWeaponFire(action.weaponId, this.localPlayer, action.origin);
+        const sMesh = this.characterMeshes.get(fromId);
+        if (sMesh?.userData?.rigged) sMesh.userData.rigged.recoilTimer = 0.11;
+        if (sMesh?.userData?.thirdPersonFlash) this.triggerMuzzleBlastGroup(sMesh.userData.thirdPersonFlash, false);
         const victim = this.getAllCharacters().find((c) => c.id === action.hitTargetId);
         if (victim && victim.alive) {
           this.applyAuthoritativeHit(clientChar, victim, action.weaponId, action.hitZone, action.distance);
         }
-        this.broadcastHostEvent({ kind: 'fx_shot', shooterId: fromId, weaponId: action.weaponId, origin: action.origin, endPoint: action.endPoint });
+        this.broadcastHostEvent({
+          kind: 'fx_shot',
+          shooterId: fromId,
+          weaponId: action.weaponId,
+          origin: action.origin,
+          tracerStart: startPt,
+          endPoint: action.endPoint
+        });
         break;
       }
       case 'fx_shot': {
-        this.spawnBulletTracer(action.origin, action.endPoint);
+        const startPt = action.tracerStart || action.origin;
+        this.spawnBulletTracer(startPt, action.endPoint);
         this.sound.playWeaponFire(action.weaponId, this.localPlayer, action.origin);
+        const sMesh = this.characterMeshes.get(fromId);
+        if (sMesh?.userData?.rigged) sMesh.userData.rigged.recoilTimer = 0.11;
+        if (sMesh?.userData?.thirdPersonFlash) this.triggerMuzzleBlastGroup(sMesh.userData.thirdPersonFlash, false);
         this.broadcastHostEvent(action);
         break;
       }
@@ -2291,8 +2466,11 @@ class CS2Dust2Game {
     switch (ev.kind) {
       case 'fx_shot': {
         if (ev.shooterId === this.localPlayer.id) return;
-        this.spawnBulletTracer(ev.origin, ev.endPoint);
+        this.spawnBulletTracer(ev.tracerStart || ev.origin, ev.endPoint);
         this.sound.playWeaponFire(ev.weaponId, this.localPlayer, ev.origin);
+        const sMesh = this.characterMeshes.get(ev.shooterId);
+        if (sMesh?.userData?.rigged) sMesh.userData.rigged.recoilTimer = 0.11;
+        if (sMesh?.userData?.thirdPersonFlash) this.triggerMuzzleBlastGroup(sMesh.userData.thirdPersonFlash, false);
         break;
       }
       case 'grenade_thrown': {
@@ -2475,12 +2653,194 @@ class CS2Dust2Game {
   // VISUAL FX, KILLFEED, RADAR & HUD UPDATES
   // =========================================================================
   spawnBulletTracer(start, end) {
-    const pts = [new THREE.Vector3(start.x, start.y - 0.05, start.z), new THREE.Vector3(end.x, end.y, end.z)];
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    const mat = new THREE.LineBasicMaterial({ color: 0xffe49c, transparent: true, opacity: 0.78 });
+    if (!start || !end) return;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const dz = end.z - start.z;
+    const totalDist = Math.hypot(dx, dy, dz);
+    if (totalDist < 0.35) return;
+
+    const ux = dx / totalDist;
+    const uy = dy / totalDist;
+    const uz = dz / totalDist;
+
+    // Frame 0 begins strictly at the 3D barrel crown (start.x, start.y, start.z) — never below screen!
+    const initHead = Math.min(totalDist, 1.35);
+    const positions = new Float32Array([
+      start.x, start.y, start.z,
+      start.x + ux * initHead, start.y + uy * initHead, start.z + uz * initHead
+    ]);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xffdc96,
+      transparent: true,
+      opacity: 0.86,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
     const line = new THREE.Line(geo, mat);
+    line.frustumCulled = false;
     this.scene.add(line);
-    this.fxTracers.push({ line, bornAt: performance.now() });
+    this.fxTracers.push({
+      line,
+      sx: start.x,
+      sy: start.y,
+      sz: start.z,
+      ux,
+      uy,
+      uz,
+      totalDist,
+      headDist: initHead,
+      streakLen: 2.65,
+      speed: 265,
+      bornAt: performance.now()
+    });
+  }
+
+  applyMuzzleBlastEnvelope(flashGroup, progress) {
+    if (!flashGroup) return;
+    const ud = flashGroup.userData || {};
+    const p = Math.max(0, Math.min(1, progress));
+    // Rapid supersonic expansion in first 28% of flash, then thermal decay
+    const radialExpand = p < 0.28
+      ? (0.76 + (p / 0.28) * 0.48)
+      : (1.24 - ((p - 0.28) / 0.72) * 0.36);
+    const axialStretch = p < 0.34
+      ? (0.72 + (p / 0.34) * 0.70)
+      : (1.42 - ((p - 0.34) / 0.66) * 0.34);
+
+    if (ud.coronaMesh) {
+      ud.coronaMesh.scale.setScalar(radialExpand);
+    }
+    if (ud.jetGroup) {
+      ud.jetGroup.scale.set(radialExpand * 0.94, radialExpand * 0.94, axialStretch);
+    }
+
+    const fade = Math.pow(1 - p, 1.45);
+    if (ud.coronaMat) {
+      ud.coronaMat.opacity = (ud.maxCoronaOpacity ?? 0.95) * fade;
+    }
+    if (ud.jetMat) {
+      ud.jetMat.opacity = (ud.maxJetOpacity ?? 0.90) * Math.pow(1 - p, 1.2);
+    }
+  }
+
+  spawnMuzzleExhaustAndShell(shooter, wep, muzzleData, isLocalShooter) {
+    if (!muzzleData || !muzzleData.muzzlePos) return;
+    const now = performance.now();
+    const mp = muzzleData.muzzlePos;
+    const fwd = muzzleData.fwd || { x: 0, y: 0, z: -1 };
+    const right = muzzleData.right || { x: 1, y: 0, z: 0 };
+    const svx = (shooter.vx || 0) * 0.85;
+    const svy = (shooter.vy || 0) * 0.55;
+    const svz = (shooter.vz || 0) * 0.85;
+
+    // Skip fine particle allocation for faraway 3rd-person bots (> 28m) to keep 60fps mobile smooth
+    if (!isLocalShooter) {
+      const distSq = (mp.x - this.localPlayer.x) ** 2 + (mp.z - this.localPlayer.z) ** 2;
+      if (distSq > 784) return;
+    }
+
+    const isSilenced = Boolean(wep.silenced);
+    const isHeavy = wep.slot === 'primary' || wep.id === 'deagle';
+    const puffScaleMul = isSilenced ? 0.68 : (wep.pellets > 1 ? 1.32 : (isHeavy ? 1.08 : 0.82));
+
+    // 1. Billowing Gunpowder Propellant Smoke Wisps leaving the barrel crown
+    const smokeCount = isLocalShooter ? (wep.pellets > 1 ? 3 : 2) : 1;
+    for (let i = 0; i < smokeCount; i++) {
+      const initOpacity = (isSilenced ? 0.22 : 0.34) * (0.85 + Math.random() * 0.3);
+      const smat = new THREE.SpriteMaterial({
+        map: GUN_SMOKE_TEX,
+        color: isSilenced ? 0xc6d0da : 0xdad3c8,
+        transparent: true,
+        opacity: initOpacity,
+        depthWrite: false
+      });
+      smat.rotation = Math.random() * Math.PI * 2;
+      const sp = new THREE.Sprite(smat);
+      const fwdOffset = 0.04 + i * 0.07;
+      sp.position.set(
+        mp.x + fwd.x * fwdOffset,
+        mp.y + fwd.y * fwdOffset,
+        mp.z + fwd.z * fwdOffset
+      );
+      const startSize = (0.048 + i * 0.014) * puffScaleMul;
+      sp.scale.set(startSize, startSize, 1);
+      this.scene.add(sp);
+
+      const jetSpeed = (isSilenced ? 1.7 : 2.9) + Math.random() * 1.8 + i * 0.7;
+      this.fxMuzzleExhaust.push({
+        kind: 'smoke',
+        obj: sp,
+        vx: svx + fwd.x * jetSpeed + (Math.random() - 0.5) * 0.45,
+        vy: svy + fwd.y * jetSpeed + 0.18 + Math.random() * 0.28,
+        vz: svz + fwd.z * jetSpeed + (Math.random() - 0.5) * 0.45,
+        rotSpeed: (Math.random() - 0.5) * 2.4,
+        startSize,
+        endSize: (0.22 + Math.random() * 0.09) * puffScaleMul,
+        initOpacity,
+        bornAt: now,
+        lifeMs: (isSilenced ? 220 : 295) + Math.random() * 85
+      });
+    }
+
+    // 2. Incandescent Unburnt Powder Micro-Embers (unsuppressed firearms only)
+    if (!isSilenced) {
+      const emberCount = isLocalShooter ? (wep.pellets > 1 ? 5 : 3) : 2;
+      for (let i = 0; i < emberCount; i++) {
+        const emat = new THREE.MeshBasicMaterial({
+          color: i === 0 ? 0xffe29e : 0xffad3b,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const em = new THREE.Mesh(this.emberGeo, emat);
+        em.position.set(mp.x + fwd.x * 0.03, mp.y + fwd.y * 0.03, mp.z + fwd.z * 0.03);
+        this.scene.add(em);
+
+        const spd = 10.5 + Math.random() * 7.5;
+        this.fxMuzzleExhaust.push({
+          kind: 'ember',
+          obj: em,
+          vx: svx + fwd.x * spd + (Math.random() - 0.5) * 2.8,
+          vy: svy + fwd.y * spd + (Math.random() - 0.42) * 2.4,
+          vz: svz + fwd.z * spd + (Math.random() - 0.5) * 2.8,
+          bornAt: now,
+          lifeMs: 58 + Math.random() * 38
+        });
+      }
+    }
+
+    // 3. Spinning Brass Shell Casing ejected from receiver port
+    if (muzzleData.ejectPos) {
+      const ep = muzzleData.ejectPos;
+      const shell = new THREE.Mesh(this.shellGeo, this.shellMat);
+      shell.position.set(ep.x, ep.y, ep.z);
+      shell.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      if (wep.pellets > 1 || wep.id === 'awp') {
+        shell.scale.set(1.35, 1.45, 1.35);
+      }
+      this.scene.add(shell);
+
+      const ejectDir = (wep.dualWield && this.dualShotToggle && isLocalShooter) ? -1 : 1;
+      const sideSpd = (1.25 + Math.random() * 0.65) * ejectDir;
+      const upSpd = 1.05 + Math.random() * 0.45;
+      this.fxMuzzleExhaust.push({
+        kind: 'shell',
+        obj: shell,
+        vx: svx + right.x * sideSpd - fwd.x * (0.28 + Math.random() * 0.25),
+        vy: svy + upSpd,
+        vz: svz + right.z * sideSpd - fwd.z * (0.28 + Math.random() * 0.25),
+        rx: (Math.random() - 0.5) * 26,
+        ry: (Math.random() - 0.5) * 26,
+        rz: (Math.random() - 0.5) * 26,
+        bornAt: now,
+        lifeMs: 360
+      });
+    }
   }
 
   spawnBulletDecal(pt, normal, hitTag = 'wall') {
@@ -2528,23 +2888,113 @@ class CS2Dust2Game {
   }
 
   updateVisualFx(nowMs, dt) {
+    // 1. Smooth per-frame 1st-person volumetric muzzle flame & dynamic point light decay
+    if (this.fpFlashDuration > 0) {
+      this.fpFlashAge += dt;
+      const mf = this.viewWeaponMesh?.userData?.muzzleFlash;
+      if (this.fpFlashAge >= this.fpFlashDuration) {
+        this.fpFlashDuration = 0;
+        if (mf) mf.visible = false;
+        if (this.muzzleLight) this.muzzleLight.intensity = 0;
+      } else {
+        const p = this.fpFlashAge / this.fpFlashDuration;
+        if (mf) this.applyMuzzleBlastEnvelope(mf, p);
+        if (this.muzzleLight) {
+          this.muzzleLight.intensity = this.fpFlashPeakLight * Math.pow(1 - p, 1.8);
+        }
+      }
+    }
+
+    // 2. Smooth per-frame 3rd-person bot/player muzzle flame decay
+    for (let i = this.activeTpFlashes.length - 1; i >= 0; i--) {
+      const item = this.activeTpFlashes[i];
+      item.age += dt;
+      if (!item.flash?.parent || item.age >= item.dur) {
+        if (item.flash) item.flash.visible = false;
+        this.activeTpFlashes.splice(i, 1);
+      } else {
+        this.applyMuzzleBlastEnvelope(item.flash, item.age / item.dur);
+      }
+    }
+
+    // 3. High-velocity muzzle-origin projectile tracer streaks
     for (let i = this.fxTracers.length - 1; i >= 0; i--) {
       const t = this.fxTracers[i];
-      const age = nowMs - t.bornAt;
-      if (age > 75) {
+      t.headDist += t.speed * dt;
+      const tailDist = Math.max(0, t.headDist - t.streakLen);
+      if (tailDist >= t.totalDist || nowMs - t.bornAt > 260) {
         this.scene.remove(t.line);
         t.line.geometry.dispose();
         t.line.material.dispose();
         this.fxTracers.splice(i, 1);
       } else {
-        t.line.material.opacity = 0.78 * (1 - age / 75);
+        const clampedHead = Math.min(t.totalDist, t.headDist);
+        const posAttr = t.line.geometry.getAttribute('position');
+        const arr = posAttr.array;
+        arr[0] = t.sx + t.ux * tailDist;
+        arr[1] = t.sy + t.uy * tailDist;
+        arr[2] = t.sz + t.uz * tailDist;
+        arr[3] = t.sx + t.ux * clampedHead;
+        arr[4] = t.sy + t.uy * clampedHead;
+        arr[5] = t.sz + t.uz * clampedHead;
+        posAttr.needsUpdate = true;
+        t.line.material.opacity = 0.86 * (1 - 0.45 * (tailDist / t.totalDist));
       }
     }
 
+    // 4. Propellant gas smoke wisps, hot powder micro-embers & spinning brass shell casings
+    const smokeDrag = Math.exp(-5.5 * dt);
+    const emberDrag = Math.exp(-11.0 * dt);
+    for (let i = this.fxMuzzleExhaust.length - 1; i >= 0; i--) {
+      const fx = this.fxMuzzleExhaust[i];
+      const age = nowMs - fx.bornAt;
+      if (age >= fx.lifeMs) {
+        this.scene.remove(fx.obj);
+        if (fx.kind !== 'shell' && fx.obj.material) {
+          fx.obj.material.dispose();
+        }
+        this.fxMuzzleExhaust.splice(i, 1);
+        continue;
+      }
+
+      const p = age / fx.lifeMs;
+      if (fx.kind === 'smoke') {
+        fx.vx *= smokeDrag;
+        fx.vz *= smokeDrag;
+        fx.vy = fx.vy * smokeDrag + 0.65 * dt;
+        fx.obj.position.x += fx.vx * dt;
+        fx.obj.position.y += fx.vy * dt;
+        fx.obj.position.z += fx.vz * dt;
+        const sz = fx.startSize + (fx.endSize - fx.startSize) * (1 - Math.pow(1 - p, 2));
+        fx.obj.scale.set(sz, sz, 1);
+        fx.obj.material.rotation += fx.rotSpeed * dt;
+        fx.obj.material.opacity = fx.initOpacity * Math.pow(1 - p, 1.35);
+      } else if (fx.kind === 'ember') {
+        fx.vx *= emberDrag;
+        fx.vy = fx.vy * emberDrag - 3.5 * dt;
+        fx.vz *= emberDrag;
+        fx.obj.position.x += fx.vx * dt;
+        fx.obj.position.y += fx.vy * dt;
+        fx.obj.position.z += fx.vz * dt;
+        fx.obj.material.opacity = 0.95 * (1 - p);
+      } else if (fx.kind === 'shell') {
+        fx.vy -= 13.5 * dt;
+        fx.obj.position.x += fx.vx * dt;
+        fx.obj.position.y += fx.vy * dt;
+        fx.obj.position.z += fx.vz * dt;
+        fx.obj.rotation.x += fx.rx * dt;
+        fx.obj.rotation.y += fx.ry * dt;
+        fx.obj.rotation.z += fx.rz * dt;
+      }
+    }
+
+    // 5. Bullet impact sparks
     for (let i = this.fxImpacts.length - 1; i >= 0; i--) {
       const p = this.fxImpacts[i];
       if (nowMs >= p.expiresAt) {
         this.scene.remove(p.mesh);
+        p.mesh.geometry.dispose();
+        p.mesh.material.dispose();
         this.fxImpacts.splice(i, 1);
       } else {
         p.vy -= 14 * dt;
@@ -2844,33 +3294,21 @@ class CS2Dust2Game {
         }
       }
 
+      // Recoil decay & sync camera/viewmodel BEFORE firing so barrel muzzle world coords are 100% current
+      this.recoilKickPitch += (0 - this.recoilKickPitch) * Math.min(1, dt * 14);
+      this.recoilKickZ += (0 - this.recoilKickZ) * Math.min(1, dt * 16);
+      this.syncLocalCameraAndViewmodel(nowMs);
+
       // Automatic rifle/SMG firing while holding touch Fire or Mouse Left
       const activeWep = WEAPONS[lp.activeWeapon];
       if ((this.hudControls.isFiring || this.mouseDown) && activeWep?.automatic) {
         this.tryFireWeapon(nowMs);
-      }
-
-      // Camera & Viewmodel Bob + Recoil Recovery
-      this.camera.position.set(lp.x, lp.y + lp.eyeHeight, lp.z);
-      this.camera.rotation.set(lp.pitch, lp.yaw, 0, 'YXZ');
-
-      this.recoilKickPitch += (0 - this.recoilKickPitch) * Math.min(1, dt * 14);
-      this.recoilKickZ += (0 - this.recoilKickZ) * Math.min(1, dt * 16);
-
-      if (this.viewWeaponMesh) {
-        this.viewWeaponMesh.visible = this.scopeLevel === 0;
-        const bob = lp.onGround ? Math.sin(nowMs * 0.011) * Math.min(0.012, horizSpeed * 0.0022) : 0.008;
-        const reloadDip = this.reloadEndsAt > nowMs ? -0.11 : 0;
-        this.viewWeaponMesh.position.set(
-          0.24 + bob * 0.6,
-          -0.22 + Math.abs(bob) + reloadDip,
-          -0.35 + this.recoilKickZ
-        );
-        this.viewWeaponMesh.rotation.x = this.recoilKickPitch + (this.reloadEndsAt > nowMs ? -0.35 : 0);
+        this.syncLocalCameraAndViewmodel(nowMs);
       }
     } else if (!lp.alive) {
       // Spectator / Death camera looking from slightly above
       if (this.viewWeaponMesh) this.viewWeaponMesh.visible = false;
+      if (this.muzzleLight) this.muzzleLight.intensity = 0;
       this.camera.position.set(lp.x, lp.y + 0.45, lp.z);
       this.camera.rotation.set(-0.15, lp.yaw, 0.18, 'YXZ');
     }

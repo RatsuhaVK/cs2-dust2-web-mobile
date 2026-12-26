@@ -1394,8 +1394,32 @@ const DRAWERS = {
   }
 };
 
+const ITEM_FRAMING = {
+  glock:    { scale: 1.30, dx: -36, dy: 8 },
+  usps:     { scale: 1.16, dx: -8,  dy: 12 },
+  p228:     { scale: 1.32, dx: -40, dy: 10 },
+  deagle:   { scale: 1.24, dx: -24, dy: 8 },
+  elite:    { scale: 1.18, dx: -16, dy: 10 },
+  fiveseven:{ scale: 1.30, dx: -34, dy: 8 },
+  mac10:    { scale: 1.18, dx: -18, dy: 2 },
+  tmp:      { scale: 1.16, dx: -14, dy: 4 },
+  mp5:      { scale: 1.12, dx: 6,   dy: 8 },
+  ump45:    { scale: 1.12, dx: 8,   dy: 6 },
+  p90:      { scale: 1.16, dx: -6,  dy: 14 },
+  knife:    { scale: 1.18, dx: -8,  dy: 8 },
+  kevlar:   { scale: 1.22, dx: -22, dy: 4 },
+  kevlar_helmet: { scale: 1.14, dx: -18, dy: 6 },
+  flash:    { scale: 1.26, dx: -30, dy: 4 },
+  he:       { scale: 1.26, dx: -32, dy: 4 },
+  smoke:    { scale: 1.24, dx: -28, dy: 4 },
+  nvg:      { scale: 1.20, dx: -18, dy: 10 },
+  defuse_kit:{ scale: 1.16, dx: -14, dy: 8 },
+  shield:   { scale: 1.20, dx: -20, dy: 4 },
+  c4:       { scale: 1.20, dx: -18, dy: 8 }
+};
+
 export function getWeaponShopIcon(itemId, team = 'CT') {
-  const key = `${itemId}_${team}`;
+  const key = `v2_${itemId}_${team}`;
   if (ICON_CACHE.has(key)) {
     return ICON_CACHE.get(key);
   }
@@ -1403,43 +1427,48 @@ export function getWeaponShopIcon(itemId, team = 'CT') {
     return `data:image/png;base64,MOCK_${key}`;
   }
 
-  const W = 460;
-  const H = 184;
+  const W = 520;
+  const H = 240;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
   // 1. Subtle Gun-Metal Studio Armory Spotlight Backdrop
-  const bg = ctx.createRadialGradient(W * 0.5, H * 0.52, 16, W * 0.5, H * 0.52, W * 0.54);
+  const bg = ctx.createRadialGradient(W * 0.52, H * 0.52, 18, W * 0.52, H * 0.52, W * 0.54);
   if (team === 'CT') {
-    bg.addColorStop(0, 'rgba(54, 96, 145, 0.28)');
-    bg.addColorStop(0.65, 'rgba(18, 28, 42, 0.22)');
+    bg.addColorStop(0, 'rgba(62, 114, 175, 0.30)');
+    bg.addColorStop(0.65, 'rgba(18, 28, 42, 0.20)');
     bg.addColorStop(1, 'rgba(10, 14, 20, 0.0)');
   } else {
-    bg.addColorStop(0, 'rgba(155, 102, 38, 0.28)');
-    bg.addColorStop(0.65, 'rgba(36, 25, 16, 0.22)');
+    bg.addColorStop(0, 'rgba(175, 114, 42, 0.30)');
+    bg.addColorStop(0.65, 'rgba(36, 25, 16, 0.20)');
     bg.addColorStop(1, 'rgba(14, 12, 10, 0.0)');
   }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle calibration grid hairlines
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+  // Subtle studio crosshair hairlines
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(16, H * 0.5);
-  ctx.lineTo(W - 16, H * 0.5);
-  ctx.moveTo(W * 0.5, 14);
-  ctx.lineTo(W * 0.5, H - 14);
+  ctx.moveTo(18, H * 0.5);
+  ctx.lineTo(W - 18, H * 0.5);
+  ctx.moveTo(W * 0.5, 16);
+  ctx.lineTo(W * 0.5, H - 16);
   ctx.stroke();
 
-  // 2. Render Lifelike Firearm / Equipment Profile with Studio Drop Shadow
+  // 2. Render Lifelike Firearm / Equipment Profile Centered & Zoomed to Fill Showcase
+  const frame = ITEM_FRAMING[itemId] || { scale: 1.09, dx: 5, dy: 12 };
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-  ctx.shadowBlur = 11;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.76)';
+  ctx.shadowBlur = 13;
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 6;
+  ctx.shadowOffsetY = 7;
+
+  ctx.translate(W * 0.5 + frame.dx, H * 0.5 + frame.dy);
+  ctx.scale(frame.scale, frame.scale);
+  ctx.translate(-230, -92);
 
   const drawer = DRAWERS[itemId] || DRAWERS.ak47;
   drawer(ctx);
@@ -1451,3 +1480,4 @@ export function getWeaponShopIcon(itemId, team = 'CT') {
 }
 
 export const SUPPORTED_SHOP_ICON_IDS = Object.keys(DRAWERS);
+
