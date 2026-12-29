@@ -32,6 +32,7 @@ import {
   resetDust2Glass
 } from './map-dust2.js';
 import { GUN_SMOKE_TEX, buildWeaponMesh, createSoldierMesh, preloadCharacterModels, updateSoldierPose } from './models.js';
+import { CombatFxPool } from './fx-pool.js';
 import { createBotEntity, botPerformBuy, computeBotInput } from './bots.js';
 import { TouchControlsAndEditor } from './hud-editor.js';
 
@@ -155,6 +156,7 @@ const QUALITY_TIERS = [
 ];
 
 const GFX_MODE_STORAGE_KEY = 'cs12_dust2_gfx_mode_v1';
+const FPS_CAP_STORAGE_KEY = 'cs12_dust2_fps_cap_v1';
 
 // Modern Web Guidance fallback for <dialog closedby="any">
 if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
@@ -199,14 +201,23 @@ class CS2Dust2Game {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    // Cross-Device Adaptive Performance Governor State
+    // Cross-Device Adaptive Performance Governor & Thermal Anti-Throttling FPS Limiter
     this.graphicsMode = 'auto';
+    this.fpsCap = 60; // Default 60 FPS prevents thermal throttling on 120Hz/144Hz laptops & phones
     try {
       const savedGfx = localStorage.getItem(GFX_MODE_STORAGE_KEY);
       if (savedGfx && ['auto', 'ultra', 'high', 'medium', 'low'].includes(savedGfx)) {
         this.graphicsMode = savedGfx;
       }
+      const savedCapRaw = localStorage.getItem(FPS_CAP_STORAGE_KEY);
+      if (savedCapRaw !== null) {
+        const savedCap = Number(savedCapRaw);
+        if ([0, 60, 90, 120].includes(savedCap)) {
+          this.fpsCap = savedCap;
+        }
+      }
     } catch {}
+    this.lastRenderedAt = 0;
     this.qualityTierIdx = this.detectInitialQualityTier();
     this.shadowFrameCounter = 0;
     this.shadowSkip = QUALITY_TIERS[this.qualityTierIdx].shadowSkip;
@@ -226,8 +237,10 @@ class CS2Dust2Game {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    // Build Canonical Dust 2 Map (Batched Static Geometry, Overcast Rainy Daylight, Storm Clouds, Lightning, PBR Cracked Asphalt, Planar Reflections & Single-Sheet Shatterable Glass)
+    // Build Canonical Dust 2 Map (Batched Static Geometry + Baked AO/GI, PVS Zone Culling, Overcast Rainy Daylight, Storm Clouds, Lightning, PBR Cracked Asphalt, Planar Reflections & Single-Sheet Shatterable Glass)
     this.world = buildDust2Map(this.scene, this.renderer);
+    // Zero-Allocation InstancedMesh Combat FX Pool (pre-allocated BEFORE renderer.compile() so all combat shaders pre-compile!)
+    this.fxPool = new CombatFxPool(this.scene, GUN_SMOKE_TEX);
     preloadCharacterModels();
 
     // HDR Post-Processing Composer: RenderPass -> Half-Res UnrealBloomPass -> OutputPass (ACES) -> FXAA + CinematicColorGradingPass
@@ -252,7 +265,7 @@ class CS2Dust2Game {
     this.composer.addPass(this.outputPass);
     this.composer.addPass(this.colorGradingPass);
 
-    // Apply initial quality tier across reflectors, rain, bloom, FXAA & shadow cadence, then pre-compile shaders to prevent first-frame stutters!
+    // Apply initial quality tier across reflectors, rain, FX pool, bloom, FXAA & shadow cadence, then pre-compile shaders to prevent first-frame stutters!
     this.applyQualityTier(this.qualityTierIdx, false);
     this.renderer.compile(this.scene, this.camera);
 
@@ -270,24 +283,14 @@ class CS2Dust2Game {
     this.fpFlashAge = 999;
     this.fpFlashDuration = 0.056;
 
-    // Shared reusable geometries/materials for muzzle exhaust & brass shell casings
-    this.shellGeo = new THREE.CylinderGeometry(0.0042, 0.0042, 0.022, 6);
-    this.shellGeo.rotateZ(Math.PI * 0.5);
-    this.shellMat = new THREE.MeshStandardMaterial({ color: 0xd9ab3c, roughness: 0.28, metalness: 0.68 });
-    this.emberGeo = new THREE.SphereGeometry(0.0085, 4, 4);
-
     // Planted / Dropped C4 3D World Mesh
     this.worldC4Mesh = buildWeaponMesh('c4', 'T', false);
     this.worldC4Mesh.scale.setScalar(1.35);
     this.worldC4Mesh.visible = false;
     this.scene.add(this.worldC4Mesh);
 
-    // Visual Effects Pools (Tracers, Muzzle Exhaust, Shells, Impacts, Bullet Decals, Grenades, Smokes)
-    this.fxTracers = [];
-    this.fxMuzzleExhaust = [];
+    // Active Dynamic Entities (3rd-person flashes, grenades, smokes, characters; tracers/shells/sparks/shards/decals live in this.fxPool)
     this.activeTpFlashes = [];
-    this.fxImpacts = [];
-    this.bulletDecals = [];
     this.activeProjectiles = [];
     this.activeSmokes = [];
     this.characterMeshes = new Map();
@@ -485,6 +488,9 @@ class CS2Dust2Game {
     if (this.world?.rainSystem?.setDensity) {
       this.world.rainSystem.setDensity(tier.rainDensity);
     }
+    if (this.fxPool) {
+      this.fxPool.setQualityScale(tier.rainDensity);
+    }
     this.renderer.shadowMap.needsUpdate = true;
   }
 
@@ -497,6 +503,46 @@ class CS2Dust2Game {
     this.perfHighSec = 0;
     this.perfCooldownSec = 2.0;
     this.applyQualityTier(nextTier, true);
+  }
+
+  setFpsCap(cap) {
+    const parsed = Number(cap);
+    this.fpsCap = [0, 60, 90, 120].includes(parsed) ? parsed : 60;
+    try { localStorage.setItem(FPS_CAP_STORAGE_KEY, String(this.fpsCap)); } catch {}
+    this.perfWarmupFrames = 24;
+    this.perfLowSec = 0;
+    this.perfHighSec = 0;
+  }
+
+  // Live Performance & Render Budget Telemetry (also used by automated CI / Playwright checks)
+  getPerfReport() {
+    const tier = QUALITY_TIERS[this.qualityTierIdx] || QUALITY_TIERS[1];
+    const pvsStats = this.world?.pvsGroups
+      ? Object.values(this.world.pvsGroups).reduce((acc, grp) => {
+          acc.total += grp.length;
+          for (let i = 0; i < grp.length; i++) {
+            if (grp[i].visible) acc.visible += 1;
+          }
+          return acc;
+        }, { visible: 0, total: 0 })
+      : { visible: 0, total: 0 };
+
+    return {
+      fps: this.emaFrameMs > 0 ? Math.round(1000 / this.emaFrameMs) : 0,
+      emaFrameMs: Number(this.emaFrameMs.toFixed(2)),
+      qualityTier: tier.name,
+      graphicsMode: this.graphicsMode,
+      fpsCap: this.fpsCap,
+      pixelRatio: Number(this.renderer.getPixelRatio().toFixed(2)),
+      activePvsZone: this.world?.activePvsZone || 'unknown',
+      visiblePvsObjects: pvsStats.visible,
+      totalPvsObjects: pvsStats.total,
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+      fxPool: this.fxPool ? this.fxPool.getStats() : null
+    };
   }
 
   // Real end-to-end rAF FPS Governor: smoothly adapts to any PC/laptop/mobile GPU without losing core visuals!
@@ -884,6 +930,15 @@ class CS2Dust2Game {
       gfxSelect.value = this.graphicsMode;
       gfxSelect.addEventListener('change', () => {
         this.setGraphicsMode(gfxSelect.value);
+      });
+    }
+
+    // Thermal Anti-Throttling FPS Limiter selector (persisted per device)
+    const fpsCapSelect = document.getElementById('lobby-fps-cap');
+    if (fpsCapSelect) {
+      fpsCapSelect.value = String(this.fpsCap);
+      fpsCapSelect.addEventListener('change', () => {
+        this.setFpsCap(fpsCapSelect.value);
       });
     }
 
@@ -1364,6 +1419,7 @@ class CS2Dust2Game {
     this.clearSmokes();
     resetDust2Doors(this.world);
     resetDust2Glass(this.world);
+    this.fxPool?.clearRoundDecals();
 
     this.reconcileBotCounts();
 
@@ -2904,6 +2960,7 @@ class CS2Dust2Game {
         this.clearSmokes();
         resetDust2Doors(this.world);
         resetDust2Glass(this.world);
+        this.fxPool?.clearRoundDecals();
         this.resetCharacterLoadoutIfDead(this.localPlayer, false);
         this.spawnEntityAtTeamBase(this.localPlayer, 1);
         this.equipViewmodel(this.localPlayer.activeWeapon);
@@ -3036,53 +3093,10 @@ class CS2Dust2Game {
   }
 
   // =========================================================================
-  // VISUAL FX, KILLFEED, RADAR & HUD UPDATES
+  // VISUAL FX (ZERO-ALLOCATION INSTANCED POOL), KILLFEED, RADAR & HUD UPDATES
   // =========================================================================
   spawnBulletTracer(start, end) {
-    if (!start || !end) return;
-    const dx = end.x - start.x;
-    const dy = end.y - start.y;
-    const dz = end.z - start.z;
-    const totalDist = Math.hypot(dx, dy, dz);
-    if (totalDist < 0.35) return;
-
-    const ux = dx / totalDist;
-    const uy = dy / totalDist;
-    const uz = dz / totalDist;
-
-    // Frame 0 begins strictly at the 3D barrel crown (start.x, start.y, start.z) — never below screen!
-    const initHead = Math.min(totalDist, 1.35);
-    const positions = new Float32Array([
-      start.x, start.y, start.z,
-      start.x + ux * initHead, start.y + uy * initHead, start.z + uz * initHead
-    ]);
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.LineBasicMaterial({
-      color: 0xffdc96,
-      transparent: true,
-      opacity: 0.86,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const line = new THREE.Line(geo, mat);
-    line.frustumCulled = false;
-    this.scene.add(line);
-    this.fxTracers.push({
-      line,
-      sx: start.x,
-      sy: start.y,
-      sz: start.z,
-      ux,
-      uy,
-      uz,
-      totalDist,
-      headDist: initHead,
-      streakLen: 2.65,
-      speed: 265,
-      bornAt: performance.now()
-    });
+    this.fxPool?.spawnTracer(start, end, performance.now());
   }
 
   applyMuzzleBlastEnvelope(flashGroup, progress) {
@@ -3114,7 +3128,7 @@ class CS2Dust2Game {
   }
 
   spawnMuzzleExhaustAndShell(shooter, wep, muzzleData, isLocalShooter) {
-    if (!muzzleData || !muzzleData.muzzlePos) return;
+    if (!this.fxPool || !muzzleData || !muzzleData.muzzlePos) return;
     const now = performance.now();
     const mp = muzzleData.muzzlePos;
     const fwd = muzzleData.fwd || { x: 0, y: 0, z: -1 };
@@ -3123,7 +3137,7 @@ class CS2Dust2Game {
     const svy = (shooter.vy || 0) * 0.55;
     const svz = (shooter.vz || 0) * 0.85;
 
-    // Skip fine particle allocation for faraway 3rd-person bots (> 28m) to keep 60fps mobile smooth
+    // Skip fine particle emissions for faraway 3rd-person bots (> 28m)
     if (!isLocalShooter) {
       const distSq = (mp.x - this.localPlayer.x) ** 2 + (mp.z - this.localPlayer.z) ** 2;
       if (distSq > 784) return;
@@ -3133,173 +3147,78 @@ class CS2Dust2Game {
     const isHeavy = wep.slot === 'primary' || wep.id === 'deagle';
     const puffScaleMul = isSilenced ? 0.68 : (wep.pellets > 1 ? 1.32 : (isHeavy ? 1.08 : 0.82));
 
-    // 1. Billowing Gunpowder Propellant Smoke Wisps leaving the barrel crown
+    // 1. Billowing Gunpowder Propellant Smoke Wisps (pre-allocated Sprite pool)
     const smokeCount = isLocalShooter ? (wep.pellets > 1 ? 3 : 2) : 1;
     for (let i = 0; i < smokeCount; i++) {
       const initOpacity = (isSilenced ? 0.22 : 0.34) * (0.85 + Math.random() * 0.3);
-      const smat = new THREE.SpriteMaterial({
-        map: GUN_SMOKE_TEX,
-        color: isSilenced ? 0xc6d0da : 0xdad3c8,
-        transparent: true,
-        opacity: initOpacity,
-        depthWrite: false
-      });
-      smat.rotation = Math.random() * Math.PI * 2;
-      const sp = new THREE.Sprite(smat);
       const fwdOffset = 0.04 + i * 0.07;
-      sp.position.set(
+      const startSize = (0.048 + i * 0.014) * puffScaleMul;
+      const endSize = (0.22 + Math.random() * 0.09) * puffScaleMul;
+      const jetSpeed = (isSilenced ? 1.7 : 2.9) + Math.random() * 1.8 + i * 0.7;
+      this.fxPool.spawnSmokePuff(
         mp.x + fwd.x * fwdOffset,
         mp.y + fwd.y * fwdOffset,
-        mp.z + fwd.z * fwdOffset
-      );
-      const startSize = (0.048 + i * 0.014) * puffScaleMul;
-      sp.scale.set(startSize, startSize, 1);
-      this.scene.add(sp);
-
-      const jetSpeed = (isSilenced ? 1.7 : 2.9) + Math.random() * 1.8 + i * 0.7;
-      this.fxMuzzleExhaust.push({
-        kind: 'smoke',
-        obj: sp,
-        vx: svx + fwd.x * jetSpeed + (Math.random() - 0.5) * 0.45,
-        vy: svy + fwd.y * jetSpeed + 0.18 + Math.random() * 0.28,
-        vz: svz + fwd.z * jetSpeed + (Math.random() - 0.5) * 0.45,
-        rotSpeed: (Math.random() - 0.5) * 2.4,
+        mp.z + fwd.z * fwdOffset,
+        svx + fwd.x * jetSpeed + (Math.random() - 0.5) * 0.45,
+        svy + fwd.y * jetSpeed + 0.18 + Math.random() * 0.28,
+        svz + fwd.z * jetSpeed + (Math.random() - 0.5) * 0.45,
         startSize,
-        endSize: (0.22 + Math.random() * 0.09) * puffScaleMul,
+        endSize,
         initOpacity,
-        bornAt: now,
-        lifeMs: (isSilenced ? 220 : 295) + Math.random() * 85
-      });
+        (isSilenced ? 220 : 295) + Math.random() * 85,
+        isSilenced,
+        now
+      );
     }
 
-    // 2. Incandescent Unburnt Powder Micro-Embers (unsuppressed firearms only)
+    // 2. Incandescent Unburnt Powder Micro-Embers (pooled HDR InstancedMesh)
     if (!isSilenced) {
       const emberCount = isLocalShooter ? (wep.pellets > 1 ? 5 : 3) : 2;
       for (let i = 0; i < emberCount; i++) {
-        const emat = new THREE.MeshBasicMaterial({
-          color: i === 0 ? 0xffe29e : 0xffad3b,
-          transparent: true,
-          opacity: 0.95,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
-        });
-        const em = new THREE.Mesh(this.emberGeo, emat);
-        em.position.set(mp.x + fwd.x * 0.03, mp.y + fwd.y * 0.03, mp.z + fwd.z * 0.03);
-        this.scene.add(em);
-
         const spd = 10.5 + Math.random() * 7.5;
-        this.fxMuzzleExhaust.push({
-          kind: 'ember',
-          obj: em,
-          vx: svx + fwd.x * spd + (Math.random() - 0.5) * 2.8,
-          vy: svy + fwd.y * spd + (Math.random() - 0.42) * 2.4,
-          vz: svz + fwd.z * spd + (Math.random() - 0.5) * 2.8,
-          bornAt: now,
-          lifeMs: 58 + Math.random() * 38
-        });
+        this.fxPool.spawnEmber(
+          mp.x + fwd.x * 0.03,
+          mp.y + fwd.y * 0.03,
+          mp.z + fwd.z * 0.03,
+          svx + fwd.x * spd + (Math.random() - 0.5) * 2.8,
+          svy + fwd.y * spd + (Math.random() - 0.42) * 2.4,
+          svz + fwd.z * spd + (Math.random() - 0.5) * 2.8,
+          i === 0,
+          now
+        );
       }
     }
 
-    // 3. Spinning Brass Shell Casing ejected from receiver port
+    // 3. Spinning Brass Shell Casing ejected from receiver port (pooled InstancedMesh)
     if (muzzleData.ejectPos) {
       const ep = muzzleData.ejectPos;
-      const shell = new THREE.Mesh(this.shellGeo, this.shellMat);
-      shell.position.set(ep.x, ep.y, ep.z);
-      shell.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-      if (wep.pellets > 1 || wep.id === 'awp') {
-        shell.scale.set(1.35, 1.45, 1.35);
-      }
-      this.scene.add(shell);
-
       const ejectDir = (wep.dualWield && this.dualShotToggle && isLocalShooter) ? -1 : 1;
       const sideSpd = (1.25 + Math.random() * 0.65) * ejectDir;
       const upSpd = 1.05 + Math.random() * 0.45;
-      this.fxMuzzleExhaust.push({
-        kind: 'shell',
-        obj: shell,
-        vx: svx + right.x * sideSpd - fwd.x * (0.28 + Math.random() * 0.25),
-        vy: svy + upSpd,
-        vz: svz + right.z * sideSpd - fwd.z * (0.28 + Math.random() * 0.25),
-        rx: (Math.random() - 0.5) * 26,
-        ry: (Math.random() - 0.5) * 26,
-        rz: (Math.random() - 0.5) * 26,
-        bornAt: now,
-        lifeMs: 360
-      });
+      this.fxPool.spawnShell(
+        ep.x,
+        ep.y,
+        ep.z,
+        svx + right.x * sideSpd - fwd.x * (0.28 + Math.random() * 0.25),
+        svy + upSpd,
+        svz + right.z * sideSpd - fwd.z * (0.28 + Math.random() * 0.25),
+        wep.pellets > 1 || wep.id === 'awp',
+        now
+      );
     }
   }
 
   spawnBulletDecal(pt, normal, hitTag = 'wall') {
     if (hitTag === 'door' || hitTag === 'glass_wall' || hitTag === 'glass_rail' || hitTag === 'glass_obstacle' || hitTag === 'car_glass' || hitTag === 'ceiling') return;
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.13, 0.13),
-      new THREE.MeshBasicMaterial({
-        color: 0x101318,
-        transparent: true,
-        opacity: 0.88,
-        side: THREE.DoubleSide,
-        depthWrite: false
-      })
-    );
-    const n = normal || { x: 0, y: 1, z: 0 };
-    m.position.set(pt.x + n.x * 0.018, pt.y + n.y * 0.018, pt.z + n.z * 0.018);
-    m.lookAt(pt.x + n.x, pt.y + n.y, pt.z + n.z);
-    this.scene.add(m);
-    this.bulletDecals.push(m);
-    while (this.bulletDecals.length > 52) {
-      const old = this.bulletDecals.shift();
-      this.scene.remove(old);
-      old.geometry.dispose();
-      old.material.dispose();
-    }
+    this.fxPool?.spawnBulletDecal(pt, normal);
   }
 
   spawnImpactSpark(pt, colorHex = 0xffd24d, count = 5) {
-    for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 0.06, 0.06),
-        new THREE.MeshBasicMaterial({ color: colorHex })
-      );
-      m.position.set(pt.x, pt.y, pt.z);
-      this.scene.add(m);
-      this.fxImpacts.push({
-        mesh: m,
-        vx: (Math.random() - 0.5) * 4.5,
-        vy: Math.random() * 3.8,
-        vz: (Math.random() - 0.5) * 4.5,
-        expiresAt: performance.now() + 260 + Math.random() * 180
-      });
-    }
+    this.fxPool?.spawnImpactSparks(pt, colorHex, count, performance.now());
   }
 
   spawnGlassShards(pt, normal = { x: 0, y: 1, z: 0 }, count = 7) {
-    const n = normal || { x: 0, y: 1, z: 0 };
-    for (let i = 0; i < count; i++) {
-      const sx = 0.03 + Math.random() * 0.09;
-      const sy = 0.04 + Math.random() * 0.11;
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(sx, sy, 0.012),
-        new THREE.MeshBasicMaterial({
-          color: i % 3 === 0 ? 0xe6fbff : 0x7beeff,
-          transparent: true,
-          opacity: 0.82
-        })
-      );
-      m.position.set(
-        pt.x + n.x * 0.04 + (Math.random() - 0.5) * 0.14,
-        pt.y + n.y * 0.04 + (Math.random() - 0.5) * 0.14,
-        pt.z + n.z * 0.04 + (Math.random() - 0.5) * 0.14
-      );
-      m.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
-      this.scene.add(m);
-      this.fxImpacts.push({
-        mesh: m,
-        vx: n.x * (1.8 + Math.random() * 3.4) + (Math.random() - 0.5) * 4.2,
-        vy: 1.2 + Math.random() * 3.6,
-        vz: n.z * (1.8 + Math.random() * 3.4) + (Math.random() - 0.5) * 4.2,
-        expiresAt: performance.now() + 360 + Math.random() * 320
-      });
-    }
+    this.fxPool?.spawnGlassShards(pt, normal, count, performance.now());
   }
 
   updateVisualFx(nowMs, dt) {
@@ -3332,92 +3251,8 @@ class CS2Dust2Game {
       }
     }
 
-    // 3. High-velocity muzzle-origin projectile tracer streaks
-    for (let i = this.fxTracers.length - 1; i >= 0; i--) {
-      const t = this.fxTracers[i];
-      t.headDist += t.speed * dt;
-      const tailDist = Math.max(0, t.headDist - t.streakLen);
-      if (tailDist >= t.totalDist || nowMs - t.bornAt > 260) {
-        this.scene.remove(t.line);
-        t.line.geometry.dispose();
-        t.line.material.dispose();
-        this.fxTracers.splice(i, 1);
-      } else {
-        const clampedHead = Math.min(t.totalDist, t.headDist);
-        const posAttr = t.line.geometry.getAttribute('position');
-        const arr = posAttr.array;
-        arr[0] = t.sx + t.ux * tailDist;
-        arr[1] = t.sy + t.uy * tailDist;
-        arr[2] = t.sz + t.uz * tailDist;
-        arr[3] = t.sx + t.ux * clampedHead;
-        arr[4] = t.sy + t.uy * clampedHead;
-        arr[5] = t.sz + t.uz * clampedHead;
-        posAttr.needsUpdate = true;
-        t.line.material.opacity = 0.86 * (1 - 0.45 * (tailDist / t.totalDist));
-      }
-    }
-
-    // 4. Propellant gas smoke wisps, hot powder micro-embers & spinning brass shell casings
-    const smokeDrag = Math.exp(-5.5 * dt);
-    const emberDrag = Math.exp(-11.0 * dt);
-    for (let i = this.fxMuzzleExhaust.length - 1; i >= 0; i--) {
-      const fx = this.fxMuzzleExhaust[i];
-      const age = nowMs - fx.bornAt;
-      if (age >= fx.lifeMs) {
-        this.scene.remove(fx.obj);
-        if (fx.kind !== 'shell' && fx.obj.material) {
-          fx.obj.material.dispose();
-        }
-        this.fxMuzzleExhaust.splice(i, 1);
-        continue;
-      }
-
-      const p = age / fx.lifeMs;
-      if (fx.kind === 'smoke') {
-        fx.vx *= smokeDrag;
-        fx.vz *= smokeDrag;
-        fx.vy = fx.vy * smokeDrag + 0.65 * dt;
-        fx.obj.position.x += fx.vx * dt;
-        fx.obj.position.y += fx.vy * dt;
-        fx.obj.position.z += fx.vz * dt;
-        const sz = fx.startSize + (fx.endSize - fx.startSize) * (1 - Math.pow(1 - p, 2));
-        fx.obj.scale.set(sz, sz, 1);
-        fx.obj.material.rotation += fx.rotSpeed * dt;
-        fx.obj.material.opacity = fx.initOpacity * Math.pow(1 - p, 1.35);
-      } else if (fx.kind === 'ember') {
-        fx.vx *= emberDrag;
-        fx.vy = fx.vy * emberDrag - 3.5 * dt;
-        fx.vz *= emberDrag;
-        fx.obj.position.x += fx.vx * dt;
-        fx.obj.position.y += fx.vy * dt;
-        fx.obj.position.z += fx.vz * dt;
-        fx.obj.material.opacity = 0.95 * (1 - p);
-      } else if (fx.kind === 'shell') {
-        fx.vy -= 13.5 * dt;
-        fx.obj.position.x += fx.vx * dt;
-        fx.obj.position.y += fx.vy * dt;
-        fx.obj.position.z += fx.vz * dt;
-        fx.obj.rotation.x += fx.rx * dt;
-        fx.obj.rotation.y += fx.ry * dt;
-        fx.obj.rotation.z += fx.rz * dt;
-      }
-    }
-
-    // 5. Bullet impact sparks
-    for (let i = this.fxImpacts.length - 1; i >= 0; i--) {
-      const p = this.fxImpacts[i];
-      if (nowMs >= p.expiresAt) {
-        this.scene.remove(p.mesh);
-        p.mesh.geometry.dispose();
-        p.mesh.material.dispose();
-        this.fxImpacts.splice(i, 1);
-      } else {
-        p.vy -= 14 * dt;
-        p.mesh.position.x += p.vx * dt;
-        p.mesh.position.y += p.vy * dt;
-        p.mesh.position.z += p.vz * dt;
-      }
-    }
+    // 3. Zero-allocation InstancedMesh Combat FX Pool (tracers, shells, HDR sparks/embers, 3D glass shards, muzzle smoke)
+    this.fxPool?.update(nowMs, dt);
   }
 
   triggerHitmarker(isHeadshot) {
@@ -3675,6 +3510,16 @@ class CS2Dust2Game {
   // MAIN 60 FPS GAME LOOP
   // =========================================================================
   loop(nowMs) {
+    // Thermal Anti-Throttling FPS Limiter: prevents 120Hz/144Hz displays from overheating laptop/mobile GPUs
+    if (this.fpsCap > 0 && this.lastRenderedAt > 0) {
+      const minIntervalMs = (1000 / this.fpsCap) - 1.25;
+      if (nowMs - this.lastRenderedAt < minIntervalMs) {
+        requestAnimationFrame((nt) => this.loop(nt));
+        return;
+      }
+    }
+    this.lastRenderedAt = nowMs;
+
     const rawDtMs = nowMs - this.lastFrameTime;
     const dt = Math.min(0.05, Math.max(0.001, rawDtMs / 1000));
     this.lastFrameTime = nowMs;
@@ -3886,7 +3731,8 @@ class CS2Dust2Game {
     }
 
     const timeSec = nowMs * 0.001;
-    for (const ch of [...this.remotePlayers.values(), ...this.bots]) {
+    const camPos = this.camera.position;
+    const updateCharPose = (ch) => {
       let mesh = this.characterMeshes.get(ch.id);
       if (!mesh || mesh.userData.team !== ch.team) {
         if (mesh) this.scene.remove(mesh);
@@ -3894,8 +3740,10 @@ class CS2Dust2Game {
         this.scene.add(mesh);
         this.characterMeshes.set(ch.id, mesh);
       }
-      updateSoldierPose(mesh, ch, timeSec, dt);
-    }
+      updateSoldierPose(mesh, ch, timeSec, dt, camPos);
+    };
+    for (const rp of this.remotePlayers.values()) updateCharPose(rp);
+    for (let i = 0; i < this.bots.length; i++) updateCharPose(this.bots[i]);
 
     // 7. Update C4 Bomb, Projectiles, Smokes, Rain/Storm Clouds/Lightning/Volumetrics, Tracers & HUD
     this.updateBombLogic(nowMs, dt);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cs12-dust2-rigged-v15';
+const CACHE_NAME = 'cs12-dust2-rigged-v16';
 const ASSETS = [
   '/',
   '/index.html',
@@ -22,6 +22,7 @@ const ASSETS = [
   '/js/audio.js',
   '/js/physics-weapons.js',
   '/js/weapon-icons.js',
+  '/js/fx-pool.js',
   '/js/map-fx.js',
   '/js/map-dust2.js',
   '/js/models.js',
@@ -49,11 +50,31 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) return;
 
+  // Cache-First for heavy binary 3D models & immutable Three.js vendor bundles -> instant boot & zero repeat downloads
+  if (url.pathname.startsWith('/models/') || url.pathname.startsWith('/vendor/')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((res) => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // Network-First with cache fallback for HTML/JS/CSS so updates apply immediately while staying offline-ready
   event.respondWith(
     fetch(event.request)
       .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+        if (res && res.ok) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+        }
         return res;
       })
       .catch(() => caches.match(event.request))

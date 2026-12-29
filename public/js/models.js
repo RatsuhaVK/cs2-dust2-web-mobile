@@ -1549,9 +1549,9 @@ function rotateBoneAroundWorldAxis(bone, worldAxis, angleRad) {
   bone.quaternion.copy(_parentWorldQ.invert().multiply(_boneWorldQ));
 }
 
-export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg) {
+export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg, cameraPos = null) {
   const ud = soldierMesh.userData;
-  const dt = dtArg !== undefined
+  const rawDt = dtArg !== undefined
     ? dtArg
     : (ud.lastPoseTime !== null ? Math.min(0.05, Math.max(0.001, timeSec - ud.lastPoseTime)) : 1 / 60);
   ud.lastPoseTime = timeSec;
@@ -1569,10 +1569,57 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg) {
     ud.c4PackLed.visible = Math.floor(timeSec * 3) % 2 === 0;
   }
 
+  // Distance shadow culling (hysteresis 30m..34m) — saves GPU skinned shadow-map draws for far bots
+  let distSq = 0;
+  if (cameraPos) {
+    const dxCam = ch.x - cameraPos.x;
+    const dyCam = ch.y - cameraPos.y;
+    const dzCam = ch.z - cameraPos.z;
+    distSq = dxCam * dxCam + dyCam * dyCam + dzCam * dzCam;
+    if (!ud.shadowCasters) {
+      ud.shadowCasters = [];
+      soldierMesh.traverse((o) => {
+        if (o.isMesh && o.castShadow) ud.shadowCasters.push(o);
+      });
+      ud.shadowEnabled = true;
+    }
+    const wantShadow = ud.shadowEnabled ? (distSq <= 34 * 34) : (distSq <= 30 * 30);
+    if (wantShadow !== ud.shadowEnabled) {
+      ud.shadowEnabled = wantShadow;
+      for (let i = 0; i < ud.shadowCasters.length; i++) {
+        ud.shadowCasters[i].castShadow = wantShadow;
+      }
+    }
+  }
+
   const rig = ud.rigged;
   if (!rig) {
     ud.weaponMount.visible = Boolean(ch.alive && ch.hp > 0);
     return;
+  }
+
+  // Distance-based skeletal animation LOD (>26m -> ~30 Hz, >44m -> ~20 Hz).
+  // Urgent transitions (death, respawn, hit flinch, firing) always bypass throttling.
+  const deadNowCheck = !ch.alive || ch.hp <= 0;
+  const curWepAmmoCheck = ch.ammo ? ch.ammo[ch.activeWeapon] : undefined;
+  const urgentAnimEvent =
+    deadNowCheck !== Boolean(rig.isDead) ||
+    ch.hp < rig.lastHp ||
+    (curWepAmmoCheck !== undefined && rig.lastAmmo !== null && curWepAmmoCheck < rig.lastAmmo);
+
+  let dt = rawDt;
+  if (rig.lodAccumDt === undefined) rig.lodAccumDt = 0;
+  if (cameraPos && !urgentAnimEvent && rig.cleanQuats && distSq > 26 * 26) {
+    const lodStep = distSq > 44 * 44 ? 0.05 : 0.032;
+    rig.lodAccumDt += rawDt;
+    if (rig.lodAccumDt < lodStep) {
+      return;
+    }
+    dt = Math.min(0.08, rig.lodAccumDt);
+    rig.lodAccumDt = 0;
+  } else if (rig.lodAccumDt > 0) {
+    dt = Math.min(0.08, rawDt + rig.lodAccumDt);
+    rig.lodAccumDt = 0;
   }
 
   // CRITICAL: Restore un-perturbed mixer quaternions BEFORE mixer.update(dt) so Three.js PropertyMixer
