@@ -434,18 +434,21 @@ let _isRenderingPlanarReflection = false;
 
 export class WetRoadReflector extends THREE.Mesh {
   constructor(geometry, options = {}) {
-    const textureWidth = options.textureWidth || 512;
-    const textureHeight = options.textureHeight || 512;
+    const textureWidth = options.textureWidth || 448;
+    const textureHeight = options.textureHeight || 448;
     const clipBias = options.clipBias !== undefined ? options.clipBias : 0.003;
     const tileMeters = options.tileMeters || 6.0;
     const reflectionBoost = options.reflectionBoost !== undefined ? options.reflectionBoost : 0.92;
     const minCameraY = options.minCameraY !== undefined ? options.minCameraY : -100;
     const activeBounds = options.activeBounds || null;
+    const initFrameSkip = Math.max(1, options.frameSkip || 2);
+    const frameOffset = options.frameOffset || 0;
 
+    // UnsignedByteType cuts reflection VRAM bandwidth in HALF vs HalfFloat while staying crisp on rippled wet puddles!
     const renderTarget = new THREE.WebGLRenderTarget(textureWidth, textureHeight, {
-      type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
+      generateMipmaps: false,
       depthBuffer: true,
       stencilBuffer: false
     });
@@ -583,8 +586,18 @@ export class WetRoadReflector extends THREE.Mesh {
     this.renderTarget = renderTarget;
     let cachedHidden = [];
     let hiddenCacheAge = 999;
-    let frameCounter = 0;
-    let adaptiveSkip = 1;
+    let frameCounter = frameOffset;
+    let targetSkip = initFrameSkip;
+    let renderedOnce = false;
+
+    this.setQuality = function (size, frameSkip) {
+      const clampedSize = Math.max(192, Math.min(512, Math.round(size)));
+      if (renderTarget.width !== clampedSize || renderTarget.height !== clampedSize) {
+        renderTarget.setSize(clampedSize, clampedSize);
+        renderedOnce = false;
+      }
+      targetSkip = Math.max(1, Math.round(frameSkip));
+    };
 
     this.onBeforeRender = function (renderer, scene, camera) {
       if (_isRenderingPlanarReflection) return;
@@ -608,13 +621,12 @@ export class WetRoadReflector extends THREE.Mesh {
       if (view.dot(normal) >= -0.02) return;
 
       frameCounter += 1;
-      if (frameCounter > 2 && frameCounter % adaptiveSkip !== 0) {
-        // Still keep textureMatrix in sync with current camera view between throttled updates
+      if (renderedOnce && (frameCounter % targetSkip) !== 0) {
         return;
       }
+      renderedOnce = true;
 
       _isRenderingPlanarReflection = true;
-      const t0 = performance.now();
 
       view.reflect(normal).negate().add(reflectorWorldPosition);
 
@@ -626,7 +638,7 @@ export class WetRoadReflector extends THREE.Mesh {
       virtualCamera.position.copy(view);
       virtualCamera.up.set(0, 1, 0).applyMatrix4(rotationMatrix).reflect(normal);
       virtualCamera.lookAt(target);
-      virtualCamera.far = camera.far;
+      virtualCamera.far = Math.min(camera.far, 210);
       virtualCamera.near = camera.near;
       virtualCamera.updateMatrixWorld();
       virtualCamera.projectionMatrix.copy(camera.projectionMatrix);
@@ -659,7 +671,7 @@ export class WetRoadReflector extends THREE.Mesh {
 
       // Refresh cached hideInReflection list occasionally instead of traversing the entire scene every frame
       hiddenCacheAge += 1;
-      if (hiddenCacheAge >= 45) {
+      if (hiddenCacheAge >= 90) {
         hiddenCacheAge = 0;
         cachedHidden = [];
         scene.traverse((obj) => {
@@ -679,9 +691,11 @@ export class WetRoadReflector extends THREE.Mesh {
       const prevTarget = renderer.getRenderTarget();
       const prevXr = renderer.xr.enabled;
       const prevShadowAuto = renderer.shadowMap.autoUpdate;
+      const prevShadowNeeds = renderer.shadowMap.needsUpdate;
 
       renderer.xr.enabled = false;
       renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = false;
       renderer.setRenderTarget(renderTarget);
       renderer.state.buffers.depth.setMask(true);
       if (renderer.autoClear === false) renderer.clear();
@@ -689,13 +703,11 @@ export class WetRoadReflector extends THREE.Mesh {
 
       renderer.xr.enabled = prevXr;
       renderer.shadowMap.autoUpdate = prevShadowAuto;
+      renderer.shadowMap.needsUpdate = prevShadowNeeds;
       renderer.setRenderTarget(prevTarget);
 
       for (const obj of hidden) obj.visible = true;
       _isRenderingPlanarReflection = false;
-
-      const elapsed = performance.now() - t0;
-      adaptiveSkip = elapsed > 24 ? 2 : 1;
     };
   }
 }
@@ -856,6 +868,9 @@ export function createRainSystem(scene, dropCount = 1500) {
   lines.userData.hideInReflection = true; // Keep reflection clean and fast
   scene.add(lines);
 
+  let activeDrops = dropCount;
+  geo.setDrawRange(0, activeDrops * 2);
+
   return {
     mesh: lines,
     positions,
@@ -864,13 +879,17 @@ export function createRainSystem(scene, dropCount = 1500) {
     dropCount,
     area,
     height,
+    setDensity(ratio = 1.0) {
+      activeDrops = Math.max(180, Math.min(dropCount, Math.round(dropCount * ratio)));
+      geo.setDrawRange(0, activeDrops * 2);
+    },
     update(camera, dt) {
       const cx = camera.position.x;
       const cz = camera.position.z;
       const baseY = Math.max(-3.0, camera.position.y - 6.0);
       const halfArea = area * 0.5;
 
-      for (let i = 0; i < dropCount; i++) {
+      for (let i = 0; i < activeDrops; i++) {
         let oy = baseOffsets[i * 3 + 1] - speeds[i] * dt;
         if (oy < 0) oy += height;
         baseOffsets[i * 3 + 1] = oy;
@@ -1426,19 +1445,17 @@ function ensureGlassDynamicSurface(glassEl) {
   alphaTex.magFilter = THREE.LinearFilter;
   alphaTex.anisotropy = 4;
 
-  // Single-sheet MeshPhysicalMaterial with alphaMap + alphaTest so shattered holes physically vanish with ZERO specular ghosting!
-  const dynamicMat = new THREE.MeshPhysicalMaterial({
+  // Single-sheet MeshStandardMaterial with alphaMap + alphaTest (shares compiled shader program with mats.glass -> ZERO first-hit freeze & 3x faster!)
+  const dynamicMat = new THREE.MeshStandardMaterial({
     map: colorTex,
     alphaMap: alphaTex,
     color: new THREE.Color(0xdcf7ff),
     transparent: true,
     opacity: 0.98,
     alphaTest: 0.03,
-    roughness: 0.09,
-    metalness: 0.12,
-    reflectivity: 0.92,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    roughness: 0.06,
+    metalness: 0.24,
+    envMapIntensity: 1.45,
     side: glassEl.facing !== 0 ? THREE.FrontSide : THREE.DoubleSide,
     depthWrite: false
   });

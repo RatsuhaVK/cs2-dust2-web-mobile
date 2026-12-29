@@ -1,6 +1,6 @@
 # Карта проекта: Counter-Strike 1.2 / 1.6 — `de_dust2` (Web & Mobile)
 
-> **Назначение документа:** единый справочник архитектуры и всех игровых подсистем репозитория `RatsuhaVK/cs2-dust2-web-mobile` (ветка `cs12-dust2-futuristic-v3-auto-doors`, версия кэша `v14`).  
+> **Назначение документа:** единый справочник архитектуры и всех игровых подсистем репозитория `RatsuhaVK/cs2-dust2-web-mobile` (ветка `cs12-dust2-futuristic-v3-auto-doors`, версия кэша `v15`).  
 > Используйте этот файл для быстрой постановки задач: каждый элемент (звуки оружия, арсенал и меню, звуки локации, модели и ИИ бойцов, карта и графика) вынесен в отдельный раздел с точными ссылками на файлы и функции.
 
 ---
@@ -20,7 +20,7 @@ flowchart LR
     GAME --> HUD["hud-editor.js<br/>(Сенсорное управление и редактор HUD)"]
     MODELS --> GLB["public/models/<br/>(ct_swat.glb, t_soldier.glb)"]
     GAME <-->|"WebSocket /ws"| SRV["server.js<br/>(Express + Wi-Fi комнаты)"]
-    SW["sw.js<br/>(PWA кэш v14)"] -.-> HTML
+    SW["sw.js<br/>(PWA кэш v15)"] -.-> HTML
 ```
 
 | Файл | Назначение |
@@ -28,7 +28,7 @@ flowchart LR
 | [server.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/server.js) | HTTP-сервер (Express), раздача локального Three.js (`/vendor/*`) и WebSocket-сервер Wi-Fi комнат (`/ws`, `/api/network-info`) |
 | [public/index.html](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/index.html) | Разметка 3D-канваса, HUD, мобильных кнопок, редактора HUD, главного лобби, магазина закупки и таблицы счёта |
 | [public/styles.css](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/styles.css) | Все стили интерфейса, оверлеи прицела/ПНВ/флешки, карточки магазина `16×9`, адаптив под мобильные экраны |
-| [public/sw.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/sw.js) | Service Worker (PWA-кэширование, текущая версия `cs12-dust2-rigged-v14`) |
+| [public/sw.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/sw.js) | Service Worker (PWA-кэширование, текущая версия `cs12-dust2-rigged-v15`) |
 | [public/js/game.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/game.js) | Ядро игры (`CS2Dust2Game`): HDR EffectComposer (`UnrealBloomPass` + `OutputPass` + `CINEMATIC_COLOR_GRADING_SHADER`), раунды, стрельба, гранаты, C4, радар, сеть |
 | [public/js/audio.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/audio.js) | Движок реалистичного звука (`SoundEngine`): PCM-синтез выстрелов, механики оружия, далёкого грома и звуков окружения |
 | [public/js/physics-weapons.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/physics-weapons.js) | База арсенала CS 1.6 (`WEAPONS`, `BUY_CATALOG`), формулы отдачи/урона, физика движения, рейкастинг (включая `glassId`) и хитбоксы |

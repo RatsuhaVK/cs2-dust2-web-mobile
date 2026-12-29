@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#141914" />
   <link rel="icon" href="data:," />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/styles.css?v=14" />
+  <link rel="stylesheet" href="/styles.css?v=15" />
   <script type="importmap">
   {
     "imports": {
@@ -255,14 +255,27 @@
             </div>
           </div>
 
-          <div class="field-row">
-            <label for="lobby-start-money">Стартовый бюджет раунда</label>
-            <select id="lobby-start-money">
-              <option value="800" selected>$800 — Классический соревновательный</option>
-              <option value="2400">$2 400 — Форс-бай</option>
-              <option value="8000">$8 000 — Полная закупка</option>
-              <option value="16000">$16 000 — Максимум (Тренировка / AWP)</option>
-            </select>
+          <div class="inline-fields">
+            <div class="field-row">
+              <label for="lobby-start-money">Стартовый бюджет</label>
+              <select id="lobby-start-money">
+                <option value="800" selected>$800 — Классика</option>
+                <option value="2400">$2 400 — Форс-бай</option>
+                <option value="8000">$8 000 — Полная</option>
+                <option value="16000">$16 000 — Максимум</option>
+              </select>
+            </div>
+
+            <div class="field-row">
+              <label for="lobby-gfx-quality">Графика и FPS</label>
+              <select id="lobby-gfx-quality">
+                <option value="auto" selected>Авто (Адаптивно 60 FPS)</option>
+                <option value="ultra">Ультра (ПК GPU)</option>
+                <option value="high">Высокое</option>
+                <option value="medium">Среднее (Сбаланс.)</option>
+                <option value="low">Производительность</option>
+              </select>
+            </div>
           </div>
 
           <button type="button" class="btn btn-primary" id="btn-start-solo" style="inline-size: 100%; margin-block-start: 0.35rem; padding-block: 0.72rem; font-size: 0.98rem;">
@@ -432,6 +445,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="/js/game.js?v=14"></script>
+  <script type="module" src="/js/game.js?v=15"></script>
 </body>
 </html>

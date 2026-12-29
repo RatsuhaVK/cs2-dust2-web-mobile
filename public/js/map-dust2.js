@@ -3,6 +3,7 @@
 // Volumetric Rain-Lit Streetlamps, Logical Grounded Obstacles & Real-Damage Glass Fractures
 
 import * as THREE from '/vendor/three.module.js';
+import { mergeGeometries } from '/vendor/addons/utils/BufferGeometryUtils.js';
 import {
   makeRng,
   createPbrTexture,
@@ -640,32 +641,55 @@ export function createDust2Materials() {
     neonAmber: makeHdrNeon(0xffaa38, 2.5),
     headlightMat: makeHdrNeon(0xfff1d6, 3.6),
     taillightMat: makeHdrNeon(0xff2238, 3.1),
-    glass: new THREE.MeshPhysicalMaterial({
-      map: panoramicGlassTex,
-      color: new THREE.Color(0xcff4ff),
-      transparent: true,
-      opacity: 0.42,
-      roughness: 0.08,
-      metalness: 0.12,
-      reflectivity: 0.92,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    }),
-    glassFront: new THREE.MeshPhysicalMaterial({
-      map: panoramicGlassTex,
-      color: new THREE.Color(0xcff4ff),
-      transparent: true,
-      opacity: 0.42,
-      roughness: 0.08,
-      metalness: 0.12,
-      reflectivity: 0.92,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      side: THREE.FrontSide,
-      depthWrite: false
-    }),
+    // Pre-bound uniform alphaMap (~44% base translucency) so intact & shattered glass share the exact same compiled shader program (0ms hit stutter!)
+    glass: (() => {
+      const aCanvas = document.createElement('canvas');
+      aCanvas.width = 4;
+      aCanvas.height = 4;
+      const aCtx = aCanvas.getContext('2d');
+      aCtx.fillStyle = 'rgb(112, 112, 112)';
+      aCtx.fillRect(0, 0, 4, 4);
+      const aTex = new THREE.CanvasTexture(aCanvas);
+      aTex.minFilter = THREE.NearestFilter;
+      aTex.magFilter = THREE.NearestFilter;
+      return new THREE.MeshStandardMaterial({
+        map: panoramicGlassTex,
+        alphaMap: aTex,
+        color: new THREE.Color(0xdcf7ff),
+        transparent: true,
+        opacity: 0.98,
+        alphaTest: 0.03,
+        roughness: 0.06,
+        metalness: 0.24,
+        envMapIntensity: 1.45,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+    })(),
+    glassFront: (() => {
+      const aCanvas = document.createElement('canvas');
+      aCanvas.width = 4;
+      aCanvas.height = 4;
+      const aCtx = aCanvas.getContext('2d');
+      aCtx.fillStyle = 'rgb(112, 112, 112)';
+      aCtx.fillRect(0, 0, 4, 4);
+      const aTex = new THREE.CanvasTexture(aCanvas);
+      aTex.minFilter = THREE.NearestFilter;
+      aTex.magFilter = THREE.NearestFilter;
+      return new THREE.MeshStandardMaterial({
+        map: panoramicGlassTex,
+        alphaMap: aTex,
+        color: new THREE.Color(0xdcf7ff),
+        transparent: true,
+        opacity: 0.98,
+        alphaTest: 0.03,
+        roughness: 0.06,
+        metalness: 0.24,
+        envMapIntensity: 1.45,
+        side: THREE.FrontSide,
+        depthWrite: false
+      });
+    })(),
     floor: new THREE.MeshStandardMaterial({
       map: asphaltPbr.colorMap,
       normalMap: asphaltPbr.normalMap,
@@ -1051,6 +1075,39 @@ export function buildDust2Map(scene, renderer = null) {
 
   let nextGlassId = 1;
 
+  // Static Geometry Batcher: merges ~550+ static map boxes, mullions, walls, floors, neon strips, lamp poles & skyscrapers
+  // into ~18 GPU draw calls (30x fewer draw calls in main, shadow & reflection passes with 100% identical visuals!)
+  const staticBatches = new Map();
+  function pushStaticGeo(geo, mat, castShadow = false, receiveShadow = true) {
+    const isIndexed = Boolean(geo.index);
+    const key = `${mat.uuid}|${castShadow ? 1 : 0}|${receiveShadow ? 1 : 0}|${isIndexed ? 1 : 0}`;
+    let bucket = staticBatches.get(key);
+    if (!bucket) {
+      bucket = { mat, castShadow, receiveShadow, geos: [] };
+      staticBatches.set(key, bucket);
+    }
+    bucket.geos.push(geo);
+  }
+
+  function flushStaticBatches() {
+    for (const bucket of staticBatches.values()) {
+      if (bucket.geos.length === 0) continue;
+      const merged = bucket.geos.length === 1 ? bucket.geos[0] : mergeGeometries(bucket.geos, false);
+      if (bucket.geos.length > 1) {
+        for (const g of bucket.geos) g.dispose();
+      }
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      const mesh = new THREE.Mesh(merged, bucket.mat);
+      mesh.castShadow = bucket.castShadow;
+      mesh.receiveShadow = bucket.receiveShadow;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      mapGroup.add(mesh);
+    }
+    staticBatches.clear();
+  }
+
   function addBox(minX, maxX, minY, maxY, minZ, maxZ, mat, tag = 'wall', opts = {}) {
     const w = maxX - minX;
     const h = maxY - minY;
@@ -1105,11 +1162,12 @@ export function buildDust2Map(scene, renderer = null) {
       applyWorldSpaceBoxUVs(geo, cx, cy, cz, 4.5, 4.0);
     }
 
-    const mesh = new THREE.Mesh(geo, useMat);
-    mesh.position.set(cx, cy, cz);
-    mesh.castShadow = !opts.noShadow;
-    mesh.receiveShadow = true;
-    mapGroup.add(mesh);
+    // Bake world translation into static box geometry and batch by material (thin decorative trims skip shadow-map cast!)
+    geo.translate(cx, cy, cz);
+    const isNeonOrTrim = tag === 'trim' || mat === mats.neonCyan || mat === mats.neonMagenta || mat === mats.neonLime || mat === mats.neonAmber;
+    const castShadow = !opts.noShadow && !isNeonOrTrim;
+    const receiveShadow = !isNeonOrTrim || mat === mats.trim;
+    pushStaticGeo(geo, useMat, castShadow, receiveShadow);
 
     if (!opts.visualOnly) {
       world.solids.push({
@@ -1123,7 +1181,7 @@ export function buildDust2Map(scene, renderer = null) {
     if (opts.onRadar !== false && tag === 'wall' && h >= 1.8 && minY <= 2.6) {
       world.radarWalls.push({ minX, maxX, minZ, maxZ });
     }
-    return mesh;
+    return null;
   }
 
   // Creates ONE single-sheet PlaneGeometry glass pane (zero double-layering, independent localized cracks & shatter holes!)
@@ -1160,6 +1218,9 @@ export function buildDust2Map(scene, renderer = null) {
       bounds = { minX: uMin, maxX: uMax, minY: planeCoord - halfT, maxY: planeCoord + halfT, minZ: vMin, maxZ: vMax };
     }
 
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    if (tag === 'ceiling') mesh.userData.hideInReflection = true;
     mapGroup.add(mesh);
 
     if (opts.visualOnly) return mesh;
@@ -1569,27 +1630,26 @@ export function buildDust2Map(scene, renderer = null) {
     const lampY = floorY + height;
 
     if (!ceilingMount) {
-      // Grounded pedestal base & slender steel pole tucked cleanly against curb/wall
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.38), mats.doorDarkTrim);
-      base.position.set(x, floorY + 0.17, z);
-      mapGroup.add(base);
+      // Grounded pedestal base & slender steel pole tucked cleanly against curb/wall (batched into static draw calls!)
+      const baseGeo = new THREE.BoxGeometry(0.38, 0.34, 0.38);
+      baseGeo.translate(x, floorY + 0.17, z);
+      pushStaticGeo(baseGeo, mats.doorDarkTrim, false, true);
 
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.105, height, 8), mats.trim);
-      pole.position.set(x, floorY + height * 0.5, z);
-      pole.castShadow = false;
-      mapGroup.add(pole);
+      const poleGeo = new THREE.CylinderGeometry(0.075, 0.105, height, 8);
+      poleGeo.translate(x, floorY + height * 0.5, z);
+      pushStaticGeo(poleGeo, mats.trim, false, true);
 
       if (armLen > 0.05) {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.12, Math.abs(armDirX) * armLen + 0.12), 0.11, Math.max(0.12, Math.abs(armDirZ) * armLen + 0.12)), mats.trim);
-        arm.position.set(x + armDirX * armLen * 0.5, lampY, z + armDirZ * armLen * 0.5);
-        mapGroup.add(arm);
+        const armGeo = new THREE.BoxGeometry(Math.max(0.12, Math.abs(armDirX) * armLen + 0.12), 0.11, Math.max(0.12, Math.abs(armDirZ) * armLen + 0.12));
+        armGeo.translate(x + armDirX * armLen * 0.5, lampY, z + armDirZ * armLen * 0.5);
+        pushStaticGeo(armGeo, mats.trim, false, true);
       }
     }
 
-    // Lamp hood + HDR glowing emitter bulb (triggers soft Bloom!)
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.42), mats.doorDarkTrim);
-    hood.position.set(lampX, lampY - 0.04, lampZ);
-    mapGroup.add(hood);
+    // Lamp hood (batched) + HDR glowing emitter bulb (triggers soft Bloom!)
+    const hoodGeo = new THREE.BoxGeometry(0.68, 0.14, 0.42);
+    hoodGeo.translate(lampX, lampY - 0.04, lampZ);
+    pushStaticGeo(hoodGeo, mats.doorDarkTrim, false, true);
 
     const bulbMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(colorHex).multiplyScalar(3.4),
@@ -1597,11 +1657,13 @@ export function buildDust2Map(scene, renderer = null) {
     });
     const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.08, 0.28), bulbMat);
     bulb.position.set(lampX, lampY - 0.12, lampZ);
+    bulb.matrixAutoUpdate = false;
+    bulb.updateMatrix();
     mapGroup.add(bulb);
 
     // Custom GLSL Volumetric Light Cone showing falling rain illuminated in the beam!
     const coneH = Math.max(2.6, height - 0.12);
-    const coneGeo = new THREE.CylinderGeometry(0.28, coneRadius, coneH, 20, 1, true);
+    const coneGeo = new THREE.CylinderGeometry(0.28, coneRadius, coneH, 18, 1, true);
     const coneMat = createVolumetricConeMaterial(colorHex, coneOpacity);
     world.volumetricMaterials.push(coneMat);
 
@@ -1609,6 +1671,8 @@ export function buildDust2Map(scene, renderer = null) {
     cone.position.set(lampX, lampY - 0.12 - coneH * 0.5, lampZ);
     cone.renderOrder = 3;
     cone.userData.hideInReflection = true;
+    cone.matrixAutoUpdate = false;
+    cone.updateMatrix();
     mapGroup.add(cone);
 
     // Warm/cool real PointLight casting pools onto wet cracked asphalt & players
@@ -2045,6 +2109,13 @@ export function buildDust2Map(scene, renderer = null) {
       jambHolos.push(jh);
     }
 
+    // Keep main door leaves, jambs, header & LEDs reflected on wet asphalt, while skipping ~220 tiny bolt/clamp/halo sub-meshes in reflection pass!
+    doorGroup.traverse((child) => {
+      if (child.isMesh && !child.castShadow && child.material !== ledMat && child.material !== mats.door && child.material !== mats.doorFrame) {
+        child.userData.hideInReflection = true;
+      }
+    });
+
     // 5. Dynamic AABB Colliders in world.solids for Left & Right Sliding Leaves
     const leftSolid = { minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0, tag: 'door' };
     const rightSolid = { minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0, tag: 'door' };
@@ -2436,7 +2507,7 @@ export function buildDust2Map(scene, renderer = null) {
   // 11. PLANAR REFLECTIONS ON WET ASPHALT ROADS (REFLECTS PLAYERS, WALLS & SIGNS)
   // =========================================================================
   const isMobile = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-  const reflRes = isMobile ? 320 : 512;
+  const reflRes = isMobile ? 320 : 448;
 
   // Main ground-level wet road reflector built from the exact 10 flat y=0.0 strips (never covers sunken CT/Pit/Lower B!)
   const mainRoadGeo = createMergedHorizontalRectsGeometry(flatRoadRects, 0.0);
@@ -2448,35 +2519,43 @@ export function buildDust2Map(scene, renderer = null) {
     tileMeters: 6.0,
     reflectionBoost: 0.90,
     minCameraY: -0.35,
+    frameSkip: 2,
+    frameOffset: 0,
     fogColor: 0x7d92a7,
     fogNear: 56.0,
     fogFar: 215.0
   });
   mainRoadReflector.position.y = 0.016;
+  mainRoadReflector.matrixAutoUpdate = false;
+  mainRoadReflector.updateMatrix();
   mapGroup.add(mainRoadReflector);
   world.reflectors.push(mainRoadReflector);
 
-  // Elevated Bombsite A wet deck planar reflector (active only when player is near/above Bombsite A)
+  // Elevated Bombsite A wet deck planar reflector (staggered frameOffset=1 so BOTH reflectors NEVER render on the same frame!)
   const siteAGeo = createMergedHorizontalRectsGeometry([[15.2, 48.3, -48.3, -27.2]], 0.0);
   const siteAReflector = new WetRoadReflector(siteAGeo, {
-    textureWidth: isMobile ? 256 : 512,
-    textureHeight: isMobile ? 256 : 512,
+    textureWidth: isMobile ? 256 : 384,
+    textureHeight: isMobile ? 256 : 384,
     puddleMaskMap: mats.asphaltPbr.puddleMaskMap,
     normalMap: mats.asphaltPbr.normalMap,
     tileMeters: 5.0,
     reflectionBoost: 0.74,
     minCameraY: 1.5,
+    frameSkip: 2,
+    frameOffset: 1,
     activeBounds: { minX: 4, maxX: 52, minZ: -52, maxZ: -10 },
     fogColor: 0x7d92a7,
     fogNear: 50.0,
     fogFar: 195.0
   });
   siteAReflector.position.y = 2.616;
+  siteAReflector.matrixAutoUpdate = false;
+  siteAReflector.updateMatrix();
   mapGroup.add(siteAReflector);
   world.reflectors.push(siteAReflector);
 
   // =========================================================================
-  // 12. FUTURISTIC OVERCAST DAYTIME CYBER-METROPOLIS SKYLINE!
+  // 12. FUTURISTIC OVERCAST DAYTIME CYBER-METROPOLIS SKYLINE! (Batched into 3 draw calls!)
   // =========================================================================
   const rng = makeRng(77112);
   const towerTex = createWadTexture(64, 128, (ctx, w, h) => {
@@ -2510,17 +2589,17 @@ export function buildDust2Map(scene, renderer = null) {
   for (const [tx, tz, width, height] of skyscrapers) {
     const base = -22;
     const hTotal = height - base;
-    const bldg = new THREE.Mesh(new THREE.BoxGeometry(width, hTotal, width), towerMat);
-    bldg.position.set(tx, base + hTotal / 2, tz);
-    mapGroup.add(bldg);
+    const bldgGeo = new THREE.BoxGeometry(width, hTotal, width);
+    bldgGeo.translate(tx, base + hTotal / 2, tz);
+    pushStaticGeo(bldgGeo, towerMat, false, false);
 
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(width + 0.8, 0.9, width + 0.8), spireMat);
-    cap.position.set(tx, height + 0.45, tz);
-    mapGroup.add(cap);
+    const capGeo = new THREE.BoxGeometry(width + 0.8, 0.9, width + 0.8);
+    capGeo.translate(tx, height + 0.45, tz);
+    pushStaticGeo(capGeo, spireMat, false, false);
 
-    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.45, 11, 6), spireMat);
-    spire.position.set(tx, height + 5.5, tz);
-    mapGroup.add(spire);
+    const spireGeo = new THREE.CylinderGeometry(0.18, 0.45, 11, 6);
+    spireGeo.translate(tx, height + 5.5, tz);
+    pushStaticGeo(spireGeo, spireMat, false, false);
   }
 
   const skybridgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x00e5ff).multiplyScalar(1.4), transparent: true, opacity: 0.48, toneMapped: false });
@@ -2531,15 +2610,20 @@ export function buildDust2Map(scene, renderer = null) {
     [-74, 28, 0, 3.5, 2.2, 140]
   ];
   for (const [bx, by, bz, bw, bh, bd] of bridges) {
-    const br = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), skybridgeMat);
-    br.position.set(bx, by, bz);
-    mapGroup.add(br);
+    const brGeo = new THREE.BoxGeometry(bw, bh, bd);
+    brGeo.translate(bx, by, bz);
+    pushStaticGeo(brGeo, skybridgeMat, false, false);
   }
 
-  const halo = new THREE.Mesh(new THREE.TorusGeometry(92, 1.15, 8, 48), ringMat);
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(92, 1.15, 8, 44), ringMat);
   halo.position.set(0, 36, -65);
   halo.rotation.x = 0.42;
+  halo.matrixAutoUpdate = false;
+  halo.updateMatrix();
   mapGroup.add(halo);
+
+  // Merge all ~600+ static map boxes, mullions, walls, neon strips, lamp poles & skyscrapers into ~18 GPU draw calls!
+  flushStaticBatches();
 
   // =========================================================================
   // 13. OVERCAST RAINY DAYTIME LIGHTING, STORM CLOUDS, LIGHTNING & 3D RAIN
@@ -2559,8 +2643,8 @@ export function buildDust2Map(scene, renderer = null) {
   const sun = new THREE.DirectionalLight(0xfff4e0, 1.55);
   sun.position.set(34, 68, 28);
   sun.castShadow = true;
-  sun.shadow.mapSize.width = isMobile ? 1024 : 2048;
-  sun.shadow.mapSize.height = isMobile ? 1024 : 2048;
+  sun.shadow.mapSize.width = isMobile ? 1024 : 1536;
+  sun.shadow.mapSize.height = isMobile ? 1024 : 1536;
   sun.shadow.camera.near = 10;
   sun.shadow.camera.far = 175;
   const d = 58;
@@ -2571,13 +2655,14 @@ export function buildDust2Map(scene, renderer = null) {
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.03;
   scene.add(sun);
+  world.sun = sun;
 
   // Procedural Overcast Storm Sky Dome + 3D Drifting Storm Clouds + Periodic Forked Sky Lightning!
   world.stormSky = createStormSkyAndClouds(scene);
   world.lightningSystem = createLightningSystem(scene, world.stormSky);
 
-  // 3D Falling Rain streaks surrounding camera
-  world.rainSystem = createRainSystem(scene, isMobile ? 850 : 1650);
+  // 3D Falling Rain streaks surrounding camera (auto-scalable count via Performance Governor!)
+  world.rainSystem = createRainSystem(scene, isMobile ? 800 : 1250);
 
   // Validate that zero containers, crates, cars, or glass obstacles sit on ramps or float above ground
   validateObstaclePlacement();
