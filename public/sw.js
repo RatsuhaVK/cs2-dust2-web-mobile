@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cs12-dust2-rigged-v17';
+const CACHE_NAME = 'cs12-dust2-rigged-v18';
 const ASSETS = [
   '/',
   '/index.html',
@@ -26,6 +26,11 @@ const ASSETS = [
   '/assets/operators/carrie.jpg',
   '/assets/operators/karachenko.jpg',
   '/assets/operators/lincoln.jpg',
+  '/assets/operators/faces/gign_face.jpg',
+  '/assets/operators/faces/sas2_face.jpg',
+  '/assets/operators/faces/carrie_face.jpg',
+  '/assets/operators/faces/karachenko_face.jpg',
+  '/assets/operators/faces/lincoln_face.jpg',
   '/js/audio.js',
   '/js/physics-weapons.js',
   '/js/weapon-icons.js',

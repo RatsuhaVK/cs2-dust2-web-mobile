@@ -1222,7 +1222,10 @@ function blendFullBodyClips(clipA, clipB, weightB, newName) {
   return new THREE.AnimationClip(newName || clipA.name, dur, tracks);
 }
 
-// Combine upper-body aim tracks (Spine..Hands) from upperClip with lower-body stance/stride tracks (Hips + Legs) from lowerClip
+// Combine upper-body aim tracks (Hips.quaternion + Spine..Hands) from upperClip with lower-body
+// stance/stride tracks (Hips.position + Legs) from lowerClip.
+// CRITICAL: Compensates LeftUpLeg/RightUpLeg by (qHipsUpper^-1 * qHipsLower) so legs preserve exact
+// world-space semi-crouch bend while Hips/Spine/Head/Arms NEVER inherit downward crouch pitch!
 function combineUpperAndLowerClips(upperClip, lowerClip, newName) {
   if (!lowerClip) return upperClip || null;
   if (!upperClip) return lowerClip.clone();
@@ -1230,16 +1233,36 @@ function combineUpperAndLowerClips(upperClip, lowerClip, newName) {
   const steps = Math.max(8, Math.round(dur * 30));
   const outTimes = Float32Array.from({ length: steps + 1 }, (_, i) => (dur * i) / steps);
 
-  const resampleTrack = (srcTrack, srcDur) => {
+  const findTrack = (clip, boneName, prop) =>
+    clip.tracks.find((t) => t.name.endsWith(`.${prop}`) && trackBoneKey(t.name) === boneName);
+
+  const upperHipsQTrack = findTrack(upperClip, 'Hips', 'quaternion');
+  const lowerHipsQTrack = findTrack(lowerClip, 'Hips', 'quaternion');
+  const upperHipsInterp = upperHipsQTrack ? upperHipsQTrack.createInterpolant() : null;
+  const lowerHipsInterp = lowerHipsQTrack ? lowerHipsQTrack.createInterpolant() : null;
+
+  const qUp = new THREE.Quaternion();
+  const qLo = new THREE.Quaternion();
+  const qComp = new THREE.Quaternion();
+  const qTmp = new THREE.Quaternion();
+
+  const resampleTrack = (srcTrack, srcDur, compensateThigh = false) => {
     const isQuat = srcTrack.name.endsWith('.quaternion');
     const size = isQuat ? 4 : 3;
     const interp = srcTrack.createInterpolant();
     const vals = new Float32Array((steps + 1) * size);
-    const q = new THREE.Quaternion();
     for (let i = 0; i <= steps; i++) {
-      const s = interp.evaluate((i / steps) * srcDur);
+      const frac = i / steps;
+      const s = interp.evaluate(frac * srcDur);
       if (isQuat) {
-        q.fromArray(s, 0).normalize().toArray(vals, i * 4);
+        qTmp.fromArray(s, 0).normalize();
+        if (compensateThigh && upperHipsInterp && lowerHipsInterp) {
+          qUp.fromArray(upperHipsInterp.evaluate(frac * upperClip.duration), 0).normalize();
+          qLo.fromArray(lowerHipsInterp.evaluate(frac * lowerClip.duration), 0).normalize();
+          qComp.copy(qUp).invert().multiply(qLo);
+          qTmp.premultiply(qComp).normalize();
+        }
+        qTmp.toArray(vals, i * 4);
       } else {
         vals[i * 3] = s[0];
         vals[i * 3 + 1] = s[1];
@@ -1253,18 +1276,28 @@ function combineUpperAndLowerClips(upperClip, lowerClip, newName) {
 
   const tracks = [];
   const added = new Set();
+
+  // 1. Lower body: Hips.position + all leg bones (with thigh quaternion compensation!)
   for (const t of lowerClip.tracks) {
     const key = trackBoneKey(t.name);
-    if (key === 'Hips' || LEG_ONLY_RE.test(key)) {
-      tracks.push(resampleTrack(t, lowerClip.duration));
+    const isPos = t.name.endsWith('.position');
+    const isQuat = t.name.endsWith('.quaternion');
+    if (key === 'Hips' && isPos) {
+      tracks.push(resampleTrack(t, lowerClip.duration, false));
+      added.add(t.name);
+    } else if (LEG_ONLY_RE.test(key) && isQuat) {
+      const isThigh = key === 'LeftUpLeg' || key === 'RightUpLeg';
+      tracks.push(resampleTrack(t, lowerClip.duration, isThigh));
       added.add(t.name);
     }
   }
+
+  // 2. Upper body: Hips.quaternion + Spine..Neck..Head + Shoulders..Arms..Hands (100% upright & coherent!)
   for (const t of upperClip.tracks) {
     const key = trackBoneKey(t.name);
-    if (key === 'Hips' || LEG_ONLY_RE.test(key) || added.has(t.name)) continue;
+    if (LEG_ONLY_RE.test(key) || added.has(t.name)) continue;
     if (!t.name.endsWith('.quaternion')) continue;
-    tracks.push(resampleTrack(t, upperClip.duration));
+    tracks.push(resampleTrack(t, upperClip.duration, false));
     added.add(t.name);
   }
   return new THREE.AnimationClip(newName || lowerClip.name, dur, tracks);
@@ -1292,9 +1325,9 @@ function buildTeamTemplate(team, baseScene, rawClips) {
   const pickPrefix = (prefix) => rawClips.find((c) => c.name.startsWith(prefix));
 
   // Coherent FULL-BODY locomotion clips with natural Counter-Strike combat posture:
-  //  - Idle:   Natural tactical semi-crouch (shoulder-width feet from `idle` + 30% knee flex — ZERO wide half-split!)
-  //  - Walk:   Movement in tactical semi-crouch (34% crouch knee bend blended with aimed walk)
-  //  - Run:    Upright standing athletic running posture (tall `mocap_jog_F` / `mocap_run_F` stride + upright aimed torso)
+  //  - Idle:   Natural tactical semi-crouch (upright Hips/Head/Arms from aim_idle + bent-knee shoulder-width legs!)
+  //  - Walk:   Movement in tactical semi-crouch (upright Hips/Head/Arms from aim_walk + semi-crouch stride!)
+  //  - Run:    Upright standing athletic running posture (tall mocap_jog_F / mocap_run_F stride + upright aim torso!)
   //  - Crouch: Full deep tactical crouch (Ctrl / C / mobile crouch)
   const relaxedIdle = polishFullBodyClip(pick('idle', 'ready_idle'), { hipDamp: 0.92 });
   const aimIdleUpper = polishFullBodyClip(pick('aim_idle', 'ready_idle', 'idle'), { hipDamp: 1.0 });
@@ -1307,18 +1340,19 @@ function buildTeamTemplate(team, baseScene, rawClips) {
 
   const refFootY = measureClipRefFootY(baseScene, relaxedIdle || aimIdleUpper);
 
-  const semiCrouchIdleLower = blendFullBodyClips(relaxedIdle, crouchIdleRaw, 0.46, 'semi_crouch_idle_lower');
+  const semiCrouchIdleLower = blendFullBodyClips(relaxedIdle, crouchIdleRaw, 0.42, 'semi_crouch_idle_lower');
   const semiCrouchIdle = groundClipToReference(
     baseScene,
     combineUpperAndLowerClips(aimIdleUpper, semiCrouchIdleLower, 'tactical_semi_crouch_idle'),
     refFootY
   );
+  const semiCrouchWalkLower = blendFullBodyClips(aimWalkRaw, crouchWalkRaw, 0.44, 'semi_crouch_walk_lower');
   const semiCrouchWalk = groundClipToReference(
     baseScene,
-    blendFullBodyClips(aimWalkRaw, crouchWalkRaw, 0.48, 'tactical_semi_crouch_walk'),
+    combineUpperAndLowerClips(aimWalkRaw, semiCrouchWalkLower, 'tactical_semi_crouch_walk'),
     refFootY
   );
-  const uprightRunUpper = blendFullBodyClips(readyRunRaw, aimIdleUpper, 0.28, 'upright_run_upper');
+  const uprightRunUpper = blendFullBodyClips(readyRunRaw, aimIdleUpper, 0.35, 'upright_run_upper');
   const uprightRun = groundClipToReference(
     baseScene,
     combineUpperAndLowerClips(uprightRunUpper, uprightJogLegs, 'upright_standing_run'),
@@ -2044,33 +2078,50 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg, cameraPos = n
     rig.bones.spine2.updateMatrixWorld(true);
   }
   if (rig.bones.head) {
-    rotateBoneAroundWorldAxis(rig.bones.head, _worldRight, totalPitch * 0.30);
+    // Auto-level head horizon so soldier ALWAYS looks straight at target pitch (never staring into the ground!)
+    rig.bones.head.getWorldQuaternion(_boneWorldQ);
+    _tmpWorldA.set(0, 0, 1).applyQuaternion(_boneWorldQ); // Head local +Z is face forward vector
+    const curHeadPitch = Math.asin(Math.max(-0.98, Math.min(0.98, _tmpWorldA.y)));
+    const desiredHeadPitch = Math.max(-0.75, Math.min(0.75, totalPitch));
+    const headPitchFix = Math.max(-0.65, Math.min(0.65, desiredHeadPitch - curHeadPitch));
+    rotateBoneAroundWorldAxis(rig.bones.head, _worldRight, headPitchFix);
     rig.bones.head.updateMatrixWorld(true);
   }
 
   soldierMesh.updateMatrixWorld(true);
 
-  // 6. LOCK 3D HELD WEAPON TO ANIMATED RIGHT PALM & LEFT SUPPORT HAND
+  // 6. LOCK 3D HELD WEAPON TO ANIMATED RIGHT PALM & LEFT SUPPORT HAND (NATURAL TWO-HANDED GRIP)
   if (rig.bones.rHand) {
     rig.bones.rHand.getWorldPosition(_tmpWorldA);
     soldierMesh.worldToLocal(_tmpWorldA);
 
     const recoilBack = rig.recoilTimer > 0 ? Math.sin((rig.recoilTimer / 0.11) * Math.PI) * 0.035 : 0;
-    ud.weaponMount.position.set(_tmpWorldA.x, _tmpWorldA.y + 0.024, _tmpWorldA.z - 0.03 + recoilBack);
-
     let aimYaw = 0;
-    const aimPitch = totalPitch;
+    let aimPitch = totalPitch;
+    let wx = _tmpWorldA.x;
+    let wy = _tmpWorldA.y + 0.044;
+    let wz = _tmpWorldA.z - 0.042 + recoilBack;
 
     if (ud.twoHandedWeapon && rig.bones.lHand) {
       rig.bones.lHand.getWorldPosition(_tmpWorldB);
       soldierMesh.worldToLocal(_tmpWorldB);
       const dx = _tmpWorldB.x - _tmpWorldA.x;
+      const dy = _tmpWorldB.y - _tmpWorldA.y;
       const dz = _tmpWorldB.z - _tmpWorldA.z;
-      if (Math.hypot(dx, dz) > 0.04) {
+      const horizDist = Math.hypot(dx, dz);
+      if (horizDist > 0.08 && dz < -0.02) {
         const handYaw = Math.atan2(-dx, -dz);
-        aimYaw = Math.max(-0.26, Math.min(0.26, handYaw * 0.38));
+        const handPitch = Math.atan2(dy, horizDist);
+        // Keep barrel aimed naturally forward toward target while following gentle hand sway
+        aimYaw = Math.max(-0.14, Math.min(0.14, handYaw * 0.32));
+        aimPitch = totalPitch * 0.80 + Math.max(-0.18, Math.min(0.18, handPitch)) * 0.20;
+        // Seat receiver & grip cleanly between right palm and left support hand
+        wx += dx * 0.14;
+        wy += dy * 0.12;
+        wz += dz * 0.06;
       }
     }
+    ud.weaponMount.position.set(wx, wy, wz);
     ud.weaponMount.rotation.set(aimPitch, aimYaw, 0, 'YXZ');
   }
 
