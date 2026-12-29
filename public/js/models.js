@@ -1065,6 +1065,82 @@ function retargetMixamoClips(clips, srcScene, dstScene) {
   });
 }
 
+// Closed-form per-bone world-space bind-delta skeleton retargeting:
+// q_dst_local(t) = (Q_dst_bind_parent^-1 * Q_src_bind_parent) * q_src_local(t) * (Q_src_bind_bone^-1 * Q_dst_bind_bone)
+// Invariant to cm vs m scale, Z-up vs Y-up rig rotation, and arbitrary local bone roll axes (e.g. Meshy Mixamo vs Mixamo FBX).
+function retargetMixamoClipsByBindPose(clips, srcScene, dstScene) {
+  srcScene.updateMatrixWorld(true);
+  dstScene.updateMatrixWorld(true);
+
+  const srcBones = new Map();
+  const dstBones = new Map();
+  srcScene.traverse((o) => { if (o.isBone && !srcBones.has(boneKey(o.name))) srcBones.set(boneKey(o.name), o); });
+  dstScene.traverse((o) => { if (o.isBone && !dstBones.has(boneKey(o.name))) dstBones.set(boneKey(o.name), o); });
+
+  const sh = srcBones.get('Hips');
+  const dh = dstBones.get('Hips');
+  const sFoot = srcBones.get('LeftFoot');
+  const dFoot = dstBones.get('LeftFoot');
+  if (!sh || !dh || !sFoot || !dFoot) return clips;
+
+  const wp = (o) => o.getWorldPosition(new THREE.Vector3());
+  const wq = (o) => o.getWorldQuaternion(new THREE.Quaternion());
+  const legS = Math.max(0.2, wp(sh).y - wp(sFoot).y);
+  const legD = Math.max(0.2, wp(dh).y - wp(dFoot).y);
+  const hipScale = legD / legS;
+
+  const srcHipsBindW = wp(sh);
+  const dstHipsBindW = wp(dh);
+  const Ps = sh.parent.matrixWorld.clone();
+  const PdInv = dh.parent.matrixWorld.clone().invert();
+
+  // Precompute constant left/right conjugation quaternions (L_B, R_B) for every matched bone
+  const boneMaps = new Map();
+  for (const [key, dstBone] of dstBones.entries()) {
+    const srcBone = srcBones.get(key);
+    if (!srcBone || !srcBone.parent || !dstBone.parent) continue;
+    const QsP = wq(srcBone.parent);
+    const QsB = wq(srcBone);
+    const QdP = wq(dstBone.parent);
+    const QdB = wq(dstBone);
+    const L = QdP.clone().invert().multiply(QsP);
+    const R = QsB.clone().invert().multiply(QdB);
+    boneMaps.set(key, { dstBone, L, R });
+  }
+
+  const q = new THREE.Quaternion();
+  const v = new THREE.Vector3();
+
+  return clips.map((clip) => {
+    const tracks = [];
+    for (const t of clip.tracks) {
+      const dot = t.name.lastIndexOf('.');
+      const node = t.name.slice(0, dot);
+      const prop = t.name.slice(dot + 1);
+      const key = boneKey(node);
+      const entry = boneMaps.get(key);
+      if (!entry) continue;
+
+      if (prop === 'quaternion') {
+        const vals = t.values.slice();
+        const { L, R } = entry;
+        for (let i = 0; i < vals.length; i += 4) {
+          q.fromArray(vals, i).premultiply(L).multiply(R).normalize().toArray(vals, i);
+        }
+        tracks.push(new THREE.QuaternionKeyframeTrack(`${entry.dstBone.name}.quaternion`, t.times.slice(), vals));
+      } else if (prop === 'position' && key === 'Hips') {
+        const vals = t.values.slice();
+        for (let i = 0; i < vals.length; i += 3) {
+          // Preserve exact world displacement from bind Hips scaled proportionally by leg length
+          v.fromArray(vals, i).applyMatrix4(Ps).sub(srcHipsBindW).multiplyScalar(hipScale).add(dstHipsBindW).applyMatrix4(PdInv).toArray(vals, i);
+        }
+        tracks.push(new THREE.VectorKeyframeTrack(`${entry.dstBone.name}.position`, t.times.slice(), vals));
+      }
+    }
+    return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+  });
+}
+
 function applyCTMaterials(scene) {
   const toRemove = [];
   scene.traverse((o) => {
@@ -1303,7 +1379,8 @@ function combineUpperAndLowerClips(upperClip, lowerClip, newName) {
   return new THREE.AnimationClip(newName || lowerClip.name, dur, tracks);
 }
 
-function buildTeamTemplate(team, baseScene, rawClips) {
+function buildTeamTemplate(team, baseScene, rawClips, opts = {}) {
+  const { isCustomGlb = false, targetHeight = TARGET_STAND_HEIGHT } = opts;
   baseScene.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(baseScene);
   const bones = findRigBones(baseScene);
@@ -1312,7 +1389,7 @@ function buildTeamTemplate(team, baseScene, rawClips) {
     : bb.max.y;
 
   const rawHeight = Math.max(0.5, topY - bb.min.y);
-  const scale = TARGET_STAND_HEIGHT / rawHeight;
+  const scale = targetHeight / rawHeight;
   let yOffset = -bb.min.y * scale;
 
   const bindFootY = bones.lFoot
@@ -1434,6 +1511,7 @@ function buildTeamTemplate(team, baseScene, rawClips) {
 
   return {
     team,
+    isCustomGlb,
     scene: baseScene,
     scale,
     yOffset,
@@ -1446,20 +1524,33 @@ function buildTeamTemplate(team, baseScene, rawClips) {
   };
 }
 
+// Dedicated rigged PBR .glb character assets generated via external 3D pipeline (zero procedural primitives!)
+const CUSTOM_CHARACTER_GLBS = {
+  carrie: { team: 'T', url: '/assets/characters/carrie.glb', targetHeight: 1.68 }
+};
+
 const characterTemplates = { CT: null, T: null };
+const skinTemplates = {};
 let preloadPromise = null;
 const pendingSoldiers = new Set();
+
+function resolveTemplateForSoldier(team, skinId) {
+  const resolved = resolveOperatorId(team, skinId);
+  return skinTemplates[resolved] || characterTemplates[team] || null;
+}
 
 export function preloadCharacterModels() {
   if (preloadPromise) return preloadPromise;
   if (typeof window === 'undefined') return Promise.resolve(null);
 
   const loader = new GLTFLoader();
+  const customEntries = Object.entries(CUSTOM_CHARACTER_GLBS);
   preloadPromise = Promise.all([
     loader.loadAsync('/models/t_soldier.glb'),
-    loader.loadAsync('/models/ct_swat.glb')
+    loader.loadAsync('/models/ct_swat.glb'),
+    ...customEntries.map(([, cfg]) => loader.loadAsync(cfg.url))
   ])
-    .then(([tGltf, ctGltf]) => {
+    .then(([tGltf, ctGltf, ...customGltfs]) => {
       applyTerroristMaterials(tGltf.scene);
       applyCTMaterials(ctGltf.scene);
 
@@ -1468,9 +1559,32 @@ export function preloadCharacterModels() {
       characterTemplates.T = buildTeamTemplate('T', tGltf.scene, tGltf.animations);
       characterTemplates.CT = buildTeamTemplate('CT', ctGltf.scene, ctClips);
 
+      customEntries.forEach(([skinId, cfg], idx) => {
+        const gltf = customGltfs[idx];
+        if (!gltf?.scene) return;
+        // Preserve authentic PBR maps (BaseColor, Normal, Roughness, Metalness) from the .glb asset untouched!
+        gltf.scene.traverse((o) => {
+          if (!o.isMesh) return;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) {
+            if (!m) continue;
+            if (m.map) m.map.anisotropy = 4;
+            if (m.normalMap) m.normalMap.anisotropy = 4;
+            if (m.roughnessMap) m.roughnessMap.anisotropy = 4;
+            m.needsUpdate = true;
+          }
+        });
+        const retargeted = retargetMixamoClipsByBindPose(tGltf.animations, tGltf.scene, gltf.scene);
+        skinTemplates[skinId] = buildTeamTemplate(cfg.team, gltf.scene, retargeted, {
+          isCustomGlb: true,
+          targetHeight: cfg.targetHeight || TARGET_STAND_HEIGHT
+        });
+      });
+
       for (const root of pendingSoldiers) {
-        if (characterTemplates[root.userData.team]) {
-          attachRiggedInstance(root, characterTemplates[root.userData.team]);
+        const tpl = resolveTemplateForSoldier(root.userData.team, root.userData.skinId);
+        if (tpl) {
+          attachRiggedInstance(root, tpl);
           pendingSoldiers.delete(root);
         }
       }
@@ -1516,13 +1630,15 @@ function attachRiggedInstance(root, tpl) {
   ud.visualHolder.add(model);
   const bones = findRigBones(model);
 
-  // Apply chosen operator's bespoke PBR palette, body silhouette & bone-attached 3D tactical gear (GIGN / SAS / SAS 2 / 707 / Carrie / Karachenko / Lincoln)
   const resolvedSkin = resolveOperatorId(tpl.team, ud.skinId);
   ud.skinId = resolvedSkin;
-  applyOperatorAppearance(model, bones, resolvedSkin, getFabricBumpTexture());
+  // For dedicated external rigged PBR .glb assets, NEVER attach procedural primitives or override PBR materials!
+  if (!tpl.isCustomGlb) {
+    applyOperatorAppearance(model, bones, resolvedSkin, getFabricBumpTexture());
+  }
   const adjustedYOffset = tpl.yOffset * (model.scale.y / tpl.scale);
   model.position.y = adjustedYOffset;
-  ud.shadowCasters = null; // Re-collect shadow casters including bespoke operator attachments
+  ud.shadowCasters = null; // Re-collect shadow casters
 
   const mixer = new THREE.AnimationMixer(model);
 
@@ -1655,15 +1771,11 @@ export function createSoldierMesh(team = 'CT', skinId = null) {
     lastPoseTime: null
   };
 
-  if (characterTemplates[team]) {
-    attachRiggedInstance(root, characterTemplates[team]);
+  const tpl = resolveTemplateForSoldier(team, resolvedSkin);
+  if (tpl) {
+    attachRiggedInstance(root, tpl);
   } else {
-    const tempMat = team === 'CT' ? sharedMats.sleeveCt : sharedMats.sleeveT;
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.95, 6, 12), tempMat);
-    body.position.y = 0.85;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), sharedMats.skin);
-    head.position.y = 1.58;
-    visualHolder.add(body, head);
+    // Wait for real GLB asset load without inserting primitive placeholder meshes into the scene
     pendingSoldiers.add(root);
   }
 
@@ -2078,13 +2190,19 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg, cameraPos = n
     rig.bones.spine2.updateMatrixWorld(true);
   }
   if (rig.bones.head) {
-    // Auto-level head horizon so soldier ALWAYS looks straight at target pitch (never staring into the ground!)
+    // Auto-level head horizon smoothly across Neck (45%) + Head (55%) so every operator ALWAYS looks straight at target pitch!
     rig.bones.head.getWorldQuaternion(_boneWorldQ);
     _tmpWorldA.set(0, 0, 1).applyQuaternion(_boneWorldQ); // Head local +Z is face forward vector
     const curHeadPitch = Math.asin(Math.max(-0.98, Math.min(0.98, _tmpWorldA.y)));
     const desiredHeadPitch = Math.max(-0.75, Math.min(0.75, totalPitch));
-    const headPitchFix = Math.max(-0.65, Math.min(0.65, desiredHeadPitch - curHeadPitch));
-    rotateBoneAroundWorldAxis(rig.bones.head, _worldRight, headPitchFix);
+    const headPitchFix = Math.max(-0.95, Math.min(0.95, desiredHeadPitch - curHeadPitch));
+    if (rig.bones.neck) {
+      rotateBoneAroundWorldAxis(rig.bones.neck, _worldRight, headPitchFix * 0.45);
+      rig.bones.neck.updateMatrixWorld(true);
+      rotateBoneAroundWorldAxis(rig.bones.head, _worldRight, headPitchFix * 0.55);
+    } else {
+      rotateBoneAroundWorldAxis(rig.bones.head, _worldRight, headPitchFix);
+    }
     rig.bones.head.updateMatrixWorld(true);
   }
 

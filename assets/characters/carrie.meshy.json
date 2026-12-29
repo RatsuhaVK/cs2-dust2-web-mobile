@@ -1,0 +1,14 @@
+{
+  "character": "carrie",
+  "provider": "meshy-v2",
+  "multi_image_task_id": "01a2c370-b80a-7256-bccd-f5683843bdeb",
+  "rig_task_id": "01a2c373-30f0-77d0-9e6b-450acf7d85e6",
+  "ai_model": "meshy-7.5",
+  "texture_model": "meshy-7",
+  "enable_pbr": true,
+  "topology": "quad",
+  "face_count": 23694,
+  "skeleton_template": "mixamo",
+  "height_meters": 1.68,
+  "glb_size_bytes": 11844108
+}

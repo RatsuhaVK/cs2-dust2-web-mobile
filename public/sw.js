@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cs12-dust2-rigged-v18';
+const CACHE_NAME = 'cs12-dust2-rigged-v19';
 const ASSETS = [
   '/',
   '/index.html',
@@ -19,6 +19,7 @@ const ASSETS = [
   '/vendor/addons/shaders/OutputShader.js',
   '/models/ct_swat.glb',
   '/models/t_soldier.glb',
+  '/assets/characters/carrie.glb',
   '/assets/operators/gign.jpg',
   '/assets/operators/sas.jpg',
   '/assets/operators/sas2.jpg',
