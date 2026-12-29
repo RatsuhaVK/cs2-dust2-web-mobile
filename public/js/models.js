@@ -5,6 +5,9 @@
 import * as THREE from '/vendor/three.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { OPERATORS, TEAM_OPERATORS, resolveOperatorId, getBotOperatorId, applyOperatorAppearance } from './operators.js';
+
+export { OPERATORS, TEAM_OPERATORS, resolveOperatorId, getBotOperatorId };
 
 // ============================================================================
 // 1. PROCEDURAL FABRIC DETAIL & ERGONOMIC 3D WEAPON / VIEWMODEL MATERIALS
@@ -1159,6 +1162,114 @@ function measureClipRefFootY(scene, clip) {
   return refY;
 }
 
+// Blend two full-body clips cleanly (phase-locked slerp for quaternions + lerp for Hips position)
+function blendFullBodyClips(clipA, clipB, weightB, newName) {
+  if (!clipA) return clipB || null;
+  if (!clipB || weightB <= 0.001) return clipA.clone();
+  const dur = Math.max(0.05, clipA.duration);
+  const steps = Math.max(8, Math.round(dur * 30));
+  const outTimes = Float32Array.from({ length: steps + 1 }, (_, i) => (dur * i) / steps);
+
+  const bByKey = new Map();
+  for (const t of clipB.tracks) {
+    const dot = t.name.lastIndexOf('.');
+    const prop = dot >= 0 ? t.name.slice(dot + 1) : '';
+    bByKey.set(`${trackBoneKey(t.name)}.${prop}`, t);
+  }
+
+  const tracks = [];
+  const qA = new THREE.Quaternion();
+  const qB = new THREE.Quaternion();
+  const vA = new THREE.Vector3();
+  const vB = new THREE.Vector3();
+
+  for (const tA of clipA.tracks) {
+    const isQuat = tA.name.endsWith('.quaternion');
+    const isPos = tA.name.endsWith('.position');
+    if (!isQuat && !isPos) continue;
+    const prop = isQuat ? 'quaternion' : 'position';
+    const tB = bByKey.get(`${trackBoneKey(tA.name)}.${prop}`);
+    const interpA = tA.createInterpolant();
+    const interpB = tB ? tB.createInterpolant() : null;
+    const size = isQuat ? 4 : 3;
+    const vals = new Float32Array((steps + 1) * size);
+
+    for (let i = 0; i <= steps; i++) {
+      const frac = i / steps;
+      const sA = interpA.evaluate(frac * clipA.duration);
+      const sB = interpB ? interpB.evaluate(frac * clipB.duration) : null;
+      if (isQuat) {
+        qA.fromArray(sA, 0).normalize();
+        if (sB) {
+          qB.fromArray(sB, 0).normalize();
+          if (qA.dot(qB) < 0) qB.set(-qB.x, -qB.y, -qB.z, -qB.w);
+          qA.slerp(qB, weightB);
+        }
+        qA.toArray(vals, i * 4);
+      } else {
+        vA.fromArray(sA, 0);
+        if (sB) {
+          vB.fromArray(sB, 0);
+          vA.lerp(vB, weightB);
+        }
+        vA.toArray(vals, i * 3);
+      }
+    }
+    tracks.push(isQuat
+      ? new THREE.QuaternionKeyframeTrack(tA.name, outTimes.slice(), vals)
+      : new THREE.VectorKeyframeTrack(tA.name, outTimes.slice(), vals));
+  }
+  return new THREE.AnimationClip(newName || clipA.name, dur, tracks);
+}
+
+// Combine upper-body aim tracks (Spine..Hands) from upperClip with lower-body stance/stride tracks (Hips + Legs) from lowerClip
+function combineUpperAndLowerClips(upperClip, lowerClip, newName) {
+  if (!lowerClip) return upperClip || null;
+  if (!upperClip) return lowerClip.clone();
+  const dur = Math.max(0.05, lowerClip.duration);
+  const steps = Math.max(8, Math.round(dur * 30));
+  const outTimes = Float32Array.from({ length: steps + 1 }, (_, i) => (dur * i) / steps);
+
+  const resampleTrack = (srcTrack, srcDur) => {
+    const isQuat = srcTrack.name.endsWith('.quaternion');
+    const size = isQuat ? 4 : 3;
+    const interp = srcTrack.createInterpolant();
+    const vals = new Float32Array((steps + 1) * size);
+    const q = new THREE.Quaternion();
+    for (let i = 0; i <= steps; i++) {
+      const s = interp.evaluate((i / steps) * srcDur);
+      if (isQuat) {
+        q.fromArray(s, 0).normalize().toArray(vals, i * 4);
+      } else {
+        vals[i * 3] = s[0];
+        vals[i * 3 + 1] = s[1];
+        vals[i * 3 + 2] = s[2];
+      }
+    }
+    return isQuat
+      ? new THREE.QuaternionKeyframeTrack(srcTrack.name, outTimes.slice(), vals)
+      : new THREE.VectorKeyframeTrack(srcTrack.name, outTimes.slice(), vals);
+  };
+
+  const tracks = [];
+  const added = new Set();
+  for (const t of lowerClip.tracks) {
+    const key = trackBoneKey(t.name);
+    if (key === 'Hips' || LEG_ONLY_RE.test(key)) {
+      tracks.push(resampleTrack(t, lowerClip.duration));
+      added.add(t.name);
+    }
+  }
+  for (const t of upperClip.tracks) {
+    const key = trackBoneKey(t.name);
+    if (key === 'Hips' || LEG_ONLY_RE.test(key) || added.has(t.name)) continue;
+    if (!t.name.endsWith('.quaternion')) continue;
+    tracks.push(resampleTrack(t, upperClip.duration));
+    added.add(t.name);
+  }
+  return new THREE.AnimationClip(newName || lowerClip.name, dur, tracks);
+}
+
 function buildTeamTemplate(team, baseScene, rawClips) {
   baseScene.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(baseScene);
@@ -1180,38 +1291,52 @@ function buildTeamTemplate(team, baseScene, rawClips) {
   const pick = (...names) => names.map((n) => byName.get(n)).find(Boolean);
   const pickPrefix = (prefix) => rawClips.find((c) => c.name.startsWith(prefix));
 
-  // Coherent FULL-BODY aimed locomotion clips (Hips + Spine authored together -> ZERO waist tear!)
-  // Trim corrupt FBX boundary keyframes (t=0 & t=duration) found on UAL aim_walk/run/sprint/crouch/death
-  const idleClip = polishFullBodyClip(pick('aim_idle', 'ready_idle', 'idle'), { hipDamp: 1.0 });
-  const refFootY = measureClipRefFootY(baseScene, idleClip);
+  // Coherent FULL-BODY locomotion clips with natural Counter-Strike combat posture:
+  //  - Idle:   Natural tactical semi-crouch (shoulder-width feet from `idle` + 30% knee flex — ZERO wide half-split!)
+  //  - Walk:   Movement in tactical semi-crouch (34% crouch knee bend blended with aimed walk)
+  //  - Run:    Upright standing athletic running posture (tall `mocap_jog_F` / `mocap_run_F` stride + upright aimed torso)
+  //  - Crouch: Full deep tactical crouch (Ctrl / C / mobile crouch)
+  const relaxedIdle = polishFullBodyClip(pick('idle', 'ready_idle'), { hipDamp: 0.92 });
+  const aimIdleUpper = polishFullBodyClip(pick('aim_idle', 'ready_idle', 'idle'), { hipDamp: 1.0 });
+  const crouchIdleRaw = polishFullBodyClip(pick('aim_crouch_idle', 'ready_crouch_idle', 'crouch_idle'), { trimStart: 0.08, trimEnd: 0.08, seamlessLoop: true, hipDamp: 0.88 });
+  const aimWalkRaw = polishFullBodyClip(pick('aim_walk', 'walk'), { trimStart: 0.04, trimEnd: 0.04, seamlessLoop: true, hipDamp: 0.65 });
+  const crouchWalkRaw = polishFullBodyClip(pick('aim_crouch_walk', 'ready_crouch_walk', 'crouch_walk'), { trimStart: 0.08, trimEnd: 0.08, seamlessLoop: true, hipDamp: 0.76 });
+  const readyRunRaw = polishFullBodyClip(pick('ready_run', 'aim_run', 'run'), { trimStart: 0.04, trimEnd: 0.04, seamlessLoop: true, hipDamp: 0.68 });
+  const uprightJogLegs = polishFullBodyClip(pickPrefix('mocap_jog_F') || pick('run', 'ready_run'), { trimStart: 0.02, trimEnd: 0.02, seamlessLoop: true, hipDamp: 0.68 });
+  const uprightSprintLegs = polishFullBodyClip(pickPrefix('mocap_run_F') || pick('sprint', 'aim_sprint'), { trimStart: 0.02, trimEnd: 0.02, seamlessLoop: true, hipDamp: 0.70 });
+
+  const refFootY = measureClipRefFootY(baseScene, relaxedIdle || aimIdleUpper);
+
+  const semiCrouchIdleLower = blendFullBodyClips(relaxedIdle, crouchIdleRaw, 0.46, 'semi_crouch_idle_lower');
+  const semiCrouchIdle = groundClipToReference(
+    baseScene,
+    combineUpperAndLowerClips(aimIdleUpper, semiCrouchIdleLower, 'tactical_semi_crouch_idle'),
+    refFootY
+  );
+  const semiCrouchWalk = groundClipToReference(
+    baseScene,
+    blendFullBodyClips(aimWalkRaw, crouchWalkRaw, 0.48, 'tactical_semi_crouch_walk'),
+    refFootY
+  );
+  const uprightRunUpper = blendFullBodyClips(readyRunRaw, aimIdleUpper, 0.28, 'upright_run_upper');
+  const uprightRun = groundClipToReference(
+    baseScene,
+    combineUpperAndLowerClips(uprightRunUpper, uprightJogLegs, 'upright_standing_run'),
+    refFootY
+  );
+  const uprightSprint = groundClipToReference(
+    baseScene,
+    combineUpperAndLowerClips(uprightRunUpper, uprightSprintLegs, 'upright_standing_sprint'),
+    refFootY
+  );
 
   const fullClips = {
-    idle: idleClip,
-    walk: groundClipToReference(
-      baseScene,
-      polishFullBodyClip(pick('aim_walk', 'walk'), { trimStart: 0.04, trimEnd: 0.04, seamlessLoop: true, hipDamp: 0.65 }),
-      refFootY
-    ),
-    run: groundClipToReference(
-      baseScene,
-      polishFullBodyClip(pick('aim_run', 'run'), { trimStart: 0.04, trimEnd: 0.04, seamlessLoop: true, hipDamp: 0.68 }),
-      refFootY
-    ),
-    sprint: groundClipToReference(
-      baseScene,
-      polishFullBodyClip(pick('aim_sprint', 'aim_run'), { trimStart: 0.04, trimEnd: 0.04, seamlessLoop: true, hipDamp: 0.70 }),
-      refFootY
-    ),
-    crouchIdle: groundClipToReference(
-      baseScene,
-      polishFullBodyClip(pick('aim_crouch_idle', 'ready_crouch_idle'), { trimStart: 0.08, trimEnd: 0.08, seamlessLoop: true, hipDamp: 0.88 }),
-      refFootY
-    ),
-    crouchWalk: groundClipToReference(
-      baseScene,
-      polishFullBodyClip(pick('aim_crouch_walk', 'ready_crouch_walk'), { trimStart: 0.08, trimEnd: 0.08, seamlessLoop: true, hipDamp: 0.76 }),
-      refFootY
-    )
+    idle: semiCrouchIdle,
+    walk: semiCrouchWalk,
+    run: uprightRun,
+    sprint: uprightSprint,
+    crouchIdle: groundClipToReference(baseScene, crouchIdleRaw, refFootY),
+    crouchWalk: groundClipToReference(baseScene, crouchWalkRaw, refFootY)
   };
 
   // Split each unified grounded fullClip into Torso (Hips + Spine..Hands) and Locomotion Legs (LeftUpLeg..ToeBase)
@@ -1250,7 +1375,7 @@ function buildTeamTemplate(team, baseScene, rawClips) {
   // Trim trailing t=2.400s upright snap frame from death so corpses stay flat on the floor when clamped!
   const death = polishFullBodyClip(pick('death'), { trimStart: 0.035, trimEnd: 0.05, seamlessLoop: false, hipDamp: 0 });
 
-  // Calibrate exact ground sole contact during aim_idle so boots sit at y = 0.000m
+  // Calibrate exact ground sole contact during semi-crouch idle so boots sit at y = 0.000m
   if (fullClips.idle) {
     const probe = SkeletonUtils.clone(baseScene);
     probe.scale.setScalar(scale);
@@ -1357,20 +1482,13 @@ function attachRiggedInstance(root, tpl) {
   ud.visualHolder.add(model);
   const bones = findRigBones(model);
 
-  // Team identification tactical armbands
-  const bandMat = tpl.team === 'CT' ? sharedMats.ctBand : sharedMats.tBand;
-  const bandRadius = 0.058 / tpl.scale;
-  const bandHeight = 0.055 / tpl.scale;
-  for (const armBone of [bones.lArm, bones.rArm]) {
-    if (!armBone) continue;
-    const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(bandRadius, bandRadius * 0.96, bandHeight, 12, 1, true),
-      bandMat
-    );
-    band.material.side = THREE.DoubleSide;
-    band.position.set(0, 0.09 / tpl.scale, 0);
-    armBone.add(band);
-  }
+  // Apply chosen operator's bespoke PBR palette, body silhouette & bone-attached 3D tactical gear (GIGN / SAS / SAS 2 / 707 / Carrie / Karachenko / Lincoln)
+  const resolvedSkin = resolveOperatorId(tpl.team, ud.skinId);
+  ud.skinId = resolvedSkin;
+  applyOperatorAppearance(model, bones, resolvedSkin, getFabricBumpTexture());
+  const adjustedYOffset = tpl.yOffset * (model.scale.y / tpl.scale);
+  model.position.y = adjustedYOffset;
+  ud.shadowCasters = null; // Re-collect shadow casters including bespoke operator attachments
 
   const mixer = new THREE.AnimationMixer(model);
 
@@ -1447,7 +1565,7 @@ function attachRiggedInstance(root, tpl) {
     deathAction,
     proceduralBones,
     cleanQuats: null,
-    baseYOffset: tpl.yOffset,
+    baseYOffset: adjustedYOffset,
     isDead: false,
     wasOnGround: true,
     airTime: 0,
@@ -1469,8 +1587,9 @@ function attachRiggedInstance(root, tpl) {
 // ============================================================================
 // 4. PUBLIC CHARACTER CREATION & NATURAL ZERO-WOBBLE 60 FPS POSE STEPPER
 // ============================================================================
-export function createSoldierMesh(team = 'CT') {
+export function createSoldierMesh(team = 'CT', skinId = null) {
   preloadCharacterModels();
+  const resolvedSkin = resolveOperatorId(team, skinId);
 
   const root = new THREE.Group();
   const visualHolder = new THREE.Group();
@@ -1490,6 +1609,7 @@ export function createSoldierMesh(team = 'CT') {
 
   root.userData = {
     team,
+    skinId: resolvedSkin,
     visualHolder,
     weaponMount,
     c4Holder,
@@ -1749,17 +1869,24 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg, cameraPos = n
       targets.crouchWalk = t;
     }
   } else if (speed < 0.22) {
+    // Idle: natural tactical semi-crouch (shoulder-width stance, zero wide split)
     targets.idle = 1;
-  } else if (speed < 2.65) {
-    const t = (speed - 0.22) / (2.65 - 0.22);
+  } else if (speed < 1.85) {
+    // Slow start -> tactical semi-crouch walk
+    const t = (speed - 0.22) / (1.85 - 0.22);
     targets.idle = 1 - t;
     targets.walk = t;
-  } else if (speed < 5.15) {
-    const t = (speed - 2.65) / (5.15 - 2.65);
+  } else if (speed < 3.25) {
+    // Tactical movement speed: full semi-crouch walk
+    targets.walk = 1;
+  } else if (speed < 4.75) {
+    // Accelerating into run: smoothly rises UP from semi-crouch walk into upright standing run
+    const t = (speed - 3.25) / (4.75 - 3.25);
     targets.walk = 1 - t;
     targets.run = t;
   } else {
-    const t = Math.min(1, (speed - 5.15) / 1.35);
+    // Full run & sprint: upright standing athletic posture
+    const t = Math.min(1, (speed - 4.75) / 1.35);
     targets.run = 1 - t;
     targets.sprint = t;
   }
@@ -1775,8 +1902,8 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg, cameraPos = n
 
   // Speed-matched stride timeScales synced across torso & locomotion leg actions
   const walkRate = dirSign * Math.max(0.55, speed / 1.85);
-  const runRate = dirSign * Math.max(0.72, speed / 4.20);
-  const sprintRate = dirSign * Math.max(0.85, speed / 5.75);
+  const runRate = dirSign * Math.max(0.75, speed / 3.90);
+  const sprintRate = dirSign * Math.max(0.85, speed / 5.45);
   const crouchRate = dirSign * Math.max(0.58, speed / 1.55);
   if (rig.torsoActions.walk) rig.torsoActions.walk.timeScale = walkRate;
   if (rig.locoLegActions.walk) rig.locoLegActions.walk.timeScale = walkRate;
@@ -1829,11 +1956,12 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg, cameraPos = n
   const lateralRatio = (onGround && speed > 0.45)
     ? Math.max(0, (Math.abs(rightVel) - Math.abs(fwdVel) * 0.75) / Math.max(0.5, speed))
     : 0;
+  const useSemiCrouchStrafe = crouching || speed < 3.4;
   const strafeTargets = {
-    strafeL: (!crouching && rightVel < -0.35) ? Math.min(0.92, lateralRatio * 1.05) : 0,
-    strafeR: (!crouching && rightVel > 0.35) ? Math.min(0.92, lateralRatio * 1.05) : 0,
-    crouchStrafeL: (crouching && rightVel < -0.25) ? Math.min(0.92, lateralRatio * 1.05) : 0,
-    crouchStrafeR: (crouching && rightVel > 0.25) ? Math.min(0.92, lateralRatio * 1.05) : 0
+    strafeL: (!useSemiCrouchStrafe && rightVel < -0.35) ? Math.min(0.92, lateralRatio * 1.05) : 0,
+    strafeR: (!useSemiCrouchStrafe && rightVel > 0.35) ? Math.min(0.92, lateralRatio * 1.05) : 0,
+    crouchStrafeL: (useSemiCrouchStrafe && rightVel < -0.25) ? Math.min(0.92, lateralRatio * 1.05) : 0,
+    crouchStrafeR: (useSemiCrouchStrafe && rightVel > 0.25) ? Math.min(0.92, lateralRatio * 1.05) : 0
   };
   let rawStrafeSum = 0;
   for (const [k, targetW] of Object.entries(strafeTargets)) {

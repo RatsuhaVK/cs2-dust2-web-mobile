@@ -961,6 +961,98 @@ button:focus-visible {
   color: #ffffff;
 }
 
+.operator-picker-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.operator-role-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-amber);
+}
+
+.operator-grid {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.operator-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.operator-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 480px) {
+  .operator-grid.cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.operator-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0.28rem;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-subtle);
+  background: linear-gradient(180deg, rgba(32, 38, 46, 0.92), rgba(16, 20, 26, 0.96));
+  color: var(--text-primary);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
+}
+
+.operator-card:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+  transform: translateY(-1px);
+}
+
+.operator-card.selected-ct {
+  border-color: var(--ct-blue);
+  box-shadow: 0 0 0 1px var(--ct-blue), 0 6px 14px rgba(56, 146, 255, 0.28);
+  background: linear-gradient(180deg, rgba(38, 64, 98, 0.92), rgba(16, 26, 40, 0.96));
+}
+
+.operator-card.selected-t {
+  border-color: var(--t-gold);
+  box-shadow: 0 0 0 1px var(--t-gold), 0 6px 14px rgba(242, 168, 52, 0.28);
+  background: linear-gradient(180deg, rgba(84, 58, 24, 0.92), rgba(34, 24, 12, 0.96));
+}
+
+.operator-portrait {
+  inline-size: 100%;
+  aspect-ratio: 3 / 4.2;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 4px;
+  background: #4d5055;
+  display: block;
+}
+
+.operator-name {
+  margin-block-start: 0.26rem;
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.operator-desc-line {
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+  line-height: 1.3;
+  min-block-size: 1.9em;
+}
+
 /* Wi-Fi Rooms Discovery List */
 .wifi-rooms-box {
   margin-block-start: 0.65rem;

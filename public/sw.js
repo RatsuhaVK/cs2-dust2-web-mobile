@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cs12-dust2-rigged-v16';
+const CACHE_NAME = 'cs12-dust2-rigged-v17';
 const ASSETS = [
   '/',
   '/index.html',
@@ -19,10 +19,18 @@ const ASSETS = [
   '/vendor/addons/shaders/OutputShader.js',
   '/models/ct_swat.glb',
   '/models/t_soldier.glb',
+  '/assets/operators/gign.jpg',
+  '/assets/operators/sas.jpg',
+  '/assets/operators/sas2.jpg',
+  '/assets/operators/707.jpg',
+  '/assets/operators/carrie.jpg',
+  '/assets/operators/karachenko.jpg',
+  '/assets/operators/lincoln.jpg',
   '/js/audio.js',
   '/js/physics-weapons.js',
   '/js/weapon-icons.js',
   '/js/fx-pool.js',
+  '/js/operators.js',
   '/js/map-fx.js',
   '/js/map-dust2.js',
   '/js/models.js',
@@ -50,8 +58,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) return;
 
-  // Cache-First for heavy binary 3D models & immutable Three.js vendor bundles -> instant boot & zero repeat downloads
-  if (url.pathname.startsWith('/models/') || url.pathname.startsWith('/vendor/')) {
+  // Cache-First for heavy binary 3D models, operator portraits & immutable Three.js vendor bundles -> instant boot & zero repeat downloads
+  if (url.pathname.startsWith('/models/') || url.pathname.startsWith('/vendor/') || url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
         if (cached) return cached;

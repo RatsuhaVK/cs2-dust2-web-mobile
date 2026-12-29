@@ -31,7 +31,16 @@ import {
   applyGlassExplosionDamage,
   resetDust2Glass
 } from './map-dust2.js';
-import { GUN_SMOKE_TEX, buildWeaponMesh, createSoldierMesh, preloadCharacterModels, updateSoldierPose } from './models.js';
+import {
+  GUN_SMOKE_TEX,
+  OPERATORS,
+  TEAM_OPERATORS,
+  resolveOperatorId,
+  buildWeaponMesh,
+  createSoldierMesh,
+  preloadCharacterModels,
+  updateSoldierPose
+} from './models.js';
 import { CombatFxPool } from './fx-pool.js';
 import { createBotEntity, botPerformBuy, computeBotInput } from './bots.js';
 import { TouchControlsAndEditor } from './hud-editor.js';
@@ -313,8 +322,17 @@ class CS2Dust2Game {
       friendlyFire: false
     };
 
+    // Persisted Operator Model selection per team (4 CT: GIGN/SAS/SAS 2/707 · 3 T: Carrie/Karachenko/Lincoln)
+    this.selectedSkins = { CT: 'gign', T: 'karachenko' };
+    try {
+      const savedCt = localStorage.getItem('cs12_dust2_skin_ct_v1');
+      const savedT = localStorage.getItem('cs12_dust2_skin_t_v1');
+      if (savedCt) this.selectedSkins.CT = resolveOperatorId('CT', savedCt);
+      if (savedT) this.selectedSkins.T = resolveOperatorId('T', savedT);
+    } catch {}
+
     // Match Entities
-    this.localPlayer = this.createHumanEntity(this.myClientId, 'Стрелок', 'CT');
+    this.localPlayer = this.createHumanEntity(this.myClientId, 'Стрелок', 'CT', this.selectedSkins.CT);
     this.remotePlayers = new Map(); // id -> character state
     this.bots = [];                 // array of bot entities
 
@@ -388,13 +406,14 @@ class CS2Dust2Game {
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  createHumanEntity(id, name, team) {
+  createHumanEntity(id, name, team, skinId = null) {
     const defaultPistol = team === 'CT' ? 'usps' : 'glock';
     return {
       id,
       name,
       isBot: false,
       team,
+      skinId: resolveOperatorId(team, skinId),
       alive: true,
       hp: 100,
       armor: 0,
@@ -753,6 +772,9 @@ class CS2Dust2Game {
           if (msg.state.ground !== undefined) rp.onGround = Boolean(msg.state.ground);
           rp.isCrouching = Boolean(msg.state.crouch);
           rp.activeWeapon = msg.state.wep || rp.activeWeapon;
+          if (msg.state.skin) {
+            rp.skinId = resolveOperatorId(rp.team, msg.state.skin);
+          }
           if (msg.state.reload) {
             rp.reloadUntil = Math.max(rp.reloadUntil || 0, performance.now() + 350);
           } else if (msg.state.reload === false) {
@@ -908,6 +930,7 @@ class CS2Dust2Game {
 
     btnCt.addEventListener('click', () => this.selectTeamInLobby('CT'));
     btnT.addEventListener('click', () => this.selectTeamInLobby('T'));
+    this.renderOperatorPicker(this.localPlayer.team);
 
     // Open HUD Editor directly from Main Menu
     document.getElementById('btn-menu-edit-hud').addEventListener('click', () => {
@@ -1081,8 +1104,10 @@ class CS2Dust2Game {
 
   selectTeamInLobby(team) {
     this.localPlayer.team = team;
+    this.localPlayer.skinId = resolveOperatorId(team, this.selectedSkins[team]);
     document.getElementById('pick-team-ct').classList.toggle('selected-ct', team === 'CT');
     document.getElementById('pick-team-t').classList.toggle('selected-t', team === 'T');
+    this.renderOperatorPicker(team);
 
     // Auto-adjust default bot counts for balanced 5v5 when switching team in solo setup
     if (!this.isOnline) {
@@ -1091,8 +1116,68 @@ class CS2Dust2Game {
     }
   }
 
+  renderOperatorPicker(team) {
+    const grid = document.getElementById('operator-picker-grid');
+    if (!grid) return;
+    const labelEl = document.getElementById('operator-picker-label');
+    const roleEl = document.getElementById('operator-selected-role');
+    const descEl = document.getElementById('operator-selected-desc');
+
+    const ids = TEAM_OPERATORS[team] || TEAM_OPERATORS.CT;
+    const activeId = resolveOperatorId(team, this.selectedSkins[team]);
+    this.selectedSkins[team] = activeId;
+    if (this.localPlayer.team === team) {
+      this.localPlayer.skinId = activeId;
+    }
+
+    if (labelEl) {
+      labelEl.textContent = team === 'CT'
+        ? `Модель бойца (Спецназ · ${ids.length})`
+        : `Модель бойца (Террористы · ${ids.length})`;
+    }
+    grid.className = `operator-grid ${ids.length === 4 ? 'cols-4' : 'cols-3'}`;
+    grid.innerHTML = '';
+
+    for (const id of ids) {
+      const op = OPERATORS[id];
+      if (!op) continue;
+      const isSelected = id === activeId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `operator-card${isSelected ? (team === 'CT' ? ' selected-ct' : ' selected-t') : ''}`;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(isSelected));
+      btn.dataset.skinId = id;
+      btn.innerHTML = `
+        <img class="operator-portrait" src="${op.portrait}" alt="${this.escapeHtml(op.name)}" loading="eager" />
+        <span class="operator-name">${this.escapeHtml(op.name)}</span>
+      `;
+      btn.addEventListener('click', () => this.selectOperatorInLobby(id));
+      grid.appendChild(btn);
+    }
+
+    const activeOp = OPERATORS[activeId];
+    if (activeOp) {
+      if (roleEl) roleEl.textContent = activeOp.role;
+      if (descEl) descEl.textContent = activeOp.desc;
+    }
+  }
+
+  selectOperatorInLobby(skinId) {
+    const team = this.localPlayer.team || 'CT';
+    const resolved = resolveOperatorId(team, skinId);
+    this.selectedSkins[team] = resolved;
+    this.localPlayer.skinId = resolved;
+    try {
+      localStorage.setItem(team === 'CT' ? 'cs12_dust2_skin_ct_v1' : 'cs12_dust2_skin_t_v1', resolved);
+    } catch {}
+    this.sound?.playUiTone?.();
+    this.renderOperatorPicker(team);
+  }
+
   readLobbySettings() {
     this.localPlayer.name = document.getElementById('player-name-input').value.trim() || 'Стрелок';
+    this.localPlayer.skinId = resolveOperatorId(this.localPlayer.team, this.selectedSkins[this.localPlayer.team]);
     this.settings.botDifficulty = Number(document.getElementById('lobby-bot-diff').value);
     this.settings.ctBots = Number(document.getElementById('lobby-ct-bots').value);
     this.settings.tBots = Number(document.getElementById('lobby-t-bots').value);
@@ -1113,6 +1198,8 @@ class CS2Dust2Game {
   switchPlayerTeam(team) {
     if (this.localPlayer.team === team) return;
     this.localPlayer.team = team;
+    this.localPlayer.skinId = resolveOperatorId(team, this.selectedSkins[team]);
+    this.renderOperatorPicker(team);
     if (this.isOnline) {
       this.wsSend({ type: 'switch_team', team });
     }
@@ -2989,6 +3076,7 @@ class CS2Dust2Game {
       name: c.name,
       isBot: c.isBot,
       team: c.team,
+      skin: c.skinId,
       alive: c.alive,
       hp: c.hp,
       armor: c.armor,
@@ -3048,9 +3136,10 @@ class CS2Dust2Game {
         botIdsSeen.add(sc.id);
         let b = this.bots.find((x) => x.id === sc.id);
         if (!b) {
-          b = { ...sc, vx: 0, vy: sc.vy || 0, vz: 0, onGround: sc.ground !== false };
+          b = { ...sc, skinId: resolveOperatorId(sc.team, sc.skin), vx: 0, vy: sc.vy || 0, vz: 0, onGround: sc.ground !== false };
           this.bots.push(b);
         } else {
+          if (sc.skin) b.skinId = resolveOperatorId(sc.team, sc.skin);
           b.targetX = sc.x;
           b.targetY = sc.y;
           b.targetZ = sc.z;
@@ -3072,6 +3161,7 @@ class CS2Dust2Game {
       } else {
         const rp = this.remotePlayers.get(sc.id);
         if (rp) {
+          if (sc.skin) rp.skinId = resolveOperatorId(rp.team, sc.skin);
           rp.alive = sc.alive;
           rp.hp = sc.hp;
           rp.armor = sc.armor;
@@ -3579,19 +3669,20 @@ class CS2Dust2Game {
     if (lp.alive && !this.hudControls.editMode) {
       const kbFwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
       const kbStr = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+      const walkScale = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) ? 0.48 : 1.0;
 
       const moveInput = {
-        forward: this.roundPhase === 'freeze' ? 0 : Math.max(-1, Math.min(1, kbFwd + this.hudControls.moveVector.forward)),
-        strafe: this.roundPhase === 'freeze' ? 0 : Math.max(-1, Math.min(1, kbStr + this.hudControls.moveVector.strafe)),
+        forward: this.roundPhase === 'freeze' ? 0 : Math.max(-1, Math.min(1, kbFwd * walkScale + this.hudControls.moveVector.forward)),
+        strafe: this.roundPhase === 'freeze' ? 0 : Math.max(-1, Math.min(1, kbStr * walkScale + this.hudControls.moveVector.strafe)),
         jump: this.roundPhase === 'freeze' ? false : (this.keys.has('Space') || this.hudControls.isJumping),
         crouch: this.keys.has('ControlLeft') || this.keys.has('KeyC') || this.hudControls.isCrouching
       };
 
       stepCharacterPhysics(lp, moveInput, this.world, dt);
 
-      // Footsteps
+      // Footsteps (silent during Shift tactical semi-crouch walk or full crouch)
       const horizSpeed = Math.hypot(lp.vx, lp.vz);
-      if (lp.onGround && horizSpeed > 1.8 && !lp.isCrouching) {
+      if (lp.onGround && horizSpeed > 3.1 && !lp.isCrouching) {
         this.footstepAccum += horizSpeed * dt;
         if (this.footstepAccum >= 2.35) {
           this.footstepAccum = 0;
@@ -3635,6 +3726,7 @@ class CS2Dust2Game {
           pitch: Number(lp.pitch.toFixed(2)),
           crouch: lp.isCrouching,
           wep: lp.activeWeapon,
+          skin: lp.skinId,
           reload: this.reloadEndsAt > nowMs
         }
       });
@@ -3733,10 +3825,11 @@ class CS2Dust2Game {
     const timeSec = nowMs * 0.001;
     const camPos = this.camera.position;
     const updateCharPose = (ch) => {
+      const expectedSkin = resolveOperatorId(ch.team, ch.skinId);
       let mesh = this.characterMeshes.get(ch.id);
-      if (!mesh || mesh.userData.team !== ch.team) {
+      if (!mesh || mesh.userData.team !== ch.team || mesh.userData.skinId !== expectedSkin) {
         if (mesh) this.scene.remove(mesh);
-        mesh = createSoldierMesh(ch.team);
+        mesh = createSoldierMesh(ch.team, expectedSkin);
         this.scene.add(mesh);
         this.characterMeshes.set(ch.id, mesh);
       }

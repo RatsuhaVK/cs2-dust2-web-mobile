@@ -175,11 +175,15 @@ export function findWaypointPath(startPos, goalWpId) {
 export function createBotEntity(index, team) {
   const pool = team === 'CT' ? CT_BOT_NAMES : T_BOT_NAMES;
   const baseName = pool[index % pool.length];
+  const ctSkins = ['gign', 'sas', 'sas2', '707'];
+  const tSkins = ['carrie', 'karachenko', 'lincoln'];
+  const skinPool = team === 'CT' ? ctSkins : tSkins;
   return {
     id: `bot_${team.toLowerCase()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
     name: `[БОТ] ${baseName}`,
     isBot: true,
     team,
+    skinId: skinPool[index % skinPool.length],
     alive: true,
     hp: 100,
     armor: 0,
