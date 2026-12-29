@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cs12-dust2-rigged-v19';
+const CACHE_NAME = 'cs12-dust2-rigged-v20';
 const ASSETS = [
   '/',
   '/index.html',
@@ -17,9 +17,14 @@ const ASSETS = [
   '/vendor/addons/shaders/CopyShader.js',
   '/vendor/addons/shaders/LuminosityHighPassShader.js',
   '/vendor/addons/shaders/OutputShader.js',
-  '/models/ct_swat.glb',
   '/models/t_soldier.glb',
+  '/assets/characters/gign.glb',
+  '/assets/characters/sas.glb',
+  '/assets/characters/sas2.glb',
+  '/assets/characters/707.glb',
   '/assets/characters/carrie.glb',
+  '/assets/characters/karachenko.glb',
+  '/assets/characters/lincoln.glb',
   '/assets/operators/gign.jpg',
   '/assets/operators/sas.jpg',
   '/assets/operators/sas2.jpg',
@@ -27,11 +32,6 @@ const ASSETS = [
   '/assets/operators/carrie.jpg',
   '/assets/operators/karachenko.jpg',
   '/assets/operators/lincoln.jpg',
-  '/assets/operators/faces/gign_face.jpg',
-  '/assets/operators/faces/sas2_face.jpg',
-  '/assets/operators/faces/carrie_face.jpg',
-  '/assets/operators/faces/karachenko_face.jpg',
-  '/assets/operators/faces/lincoln_face.jpg',
   '/js/audio.js',
   '/js/physics-weapons.js',
   '/js/weapon-icons.js',

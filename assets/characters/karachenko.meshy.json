@@ -1,0 +1,14 @@
+{
+  "character": "karachenko",
+  "provider": "meshy-v2",
+  "multi_image_task_id": "01a2c38e-f9e9-77a0-9ae5-1cbaec0fe2fa",
+  "rig_task_id": "01a2c391-8a4d-7636-834b-4e9bfe04936d",
+  "ai_model": "meshy-7.5",
+  "texture_model": "meshy-7",
+  "enable_pbr": true,
+  "topology": "quad",
+  "face_count": 26025,
+  "skeleton_template": "mixamo",
+  "height_meters": 1.8,
+  "glb_size_bytes": 13512916
+}

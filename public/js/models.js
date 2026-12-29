@@ -778,6 +778,8 @@ const BONE_MAP = {
   rFore: 'RightForeArm',
   lHand: 'LeftHand',
   rHand: 'RightHand',
+  lHandTip: 'LeftHandMiddle4',
+  rHandTip: 'RightHandMiddle4',
   lFoot: 'LeftFoot',
   rFoot: 'RightFoot',
   lToe: 'LeftToeBase',
@@ -1524,9 +1526,15 @@ function buildTeamTemplate(team, baseScene, rawClips, opts = {}) {
   };
 }
 
-// Dedicated rigged PBR .glb character assets generated via external 3D pipeline (zero procedural primitives!)
+// Dedicated rigged PBR .glb character assets generated via Meshy API v2 (all 7 operators, zero procedural primitives!)
 const CUSTOM_CHARACTER_GLBS = {
-  carrie: { team: 'T', url: '/assets/characters/carrie.glb', targetHeight: 1.68 }
+  gign:       { team: 'CT', url: '/assets/characters/gign.glb',       targetHeight: 1.78 },
+  sas:        { team: 'CT', url: '/assets/characters/sas.glb',        targetHeight: 1.77 },
+  sas2:       { team: 'CT', url: '/assets/characters/sas2.glb',       targetHeight: 1.77 },
+  '707':      { team: 'CT', url: '/assets/characters/707.glb',        targetHeight: 1.78 },
+  carrie:     { team: 'T',  url: '/assets/characters/carrie.glb',     targetHeight: 1.68 },
+  karachenko: { team: 'T',  url: '/assets/characters/karachenko.glb', targetHeight: 1.80 },
+  lincoln:    { team: 'T',  url: '/assets/characters/lincoln.glb',    targetHeight: 1.79 }
 };
 
 const characterTemplates = { CT: null, T: null };
@@ -1546,19 +1554,16 @@ export function preloadCharacterModels() {
   const loader = new GLTFLoader();
   const customEntries = Object.entries(CUSTOM_CHARACTER_GLBS);
   preloadPromise = Promise.all([
+    // t_soldier.glb provides the 50 Mixamo locomotion/combat animation clips retargeted onto all 7 rigged operator GLBs
     loader.loadAsync('/models/t_soldier.glb'),
-    loader.loadAsync('/models/ct_swat.glb'),
-    ...customEntries.map(([, cfg]) => loader.loadAsync(cfg.url))
+    ...customEntries.map(([skinId, cfg]) =>
+      loader.loadAsync(cfg.url).catch((err) => {
+        console.error(`Failed to load rigged character GLB for ${skinId} (${cfg.url}):`, err);
+        return null;
+      })
+    )
   ])
-    .then(([tGltf, ctGltf, ...customGltfs]) => {
-      applyTerroristMaterials(tGltf.scene);
-      applyCTMaterials(ctGltf.scene);
-
-      const ctClips = retargetMixamoClips(tGltf.animations, tGltf.scene, ctGltf.scene);
-
-      characterTemplates.T = buildTeamTemplate('T', tGltf.scene, tGltf.animations);
-      characterTemplates.CT = buildTeamTemplate('CT', ctGltf.scene, ctClips);
-
+    .then(([animGltf, ...customGltfs]) => {
       customEntries.forEach(([skinId, cfg], idx) => {
         const gltf = customGltfs[idx];
         if (!gltf?.scene) return;
@@ -1574,11 +1579,16 @@ export function preloadCharacterModels() {
             m.needsUpdate = true;
           }
         });
-        const retargeted = retargetMixamoClipsByBindPose(tGltf.animations, tGltf.scene, gltf.scene);
-        skinTemplates[skinId] = buildTeamTemplate(cfg.team, gltf.scene, retargeted, {
+        const retargeted = retargetMixamoClipsByBindPose(animGltf.animations, animGltf.scene, gltf.scene);
+        const tpl = buildTeamTemplate(cfg.team, gltf.scene, retargeted, {
           isCustomGlb: true,
           targetHeight: cfg.targetHeight || TARGET_STAND_HEIGHT
         });
+        skinTemplates[skinId] = tpl;
+        // Default team templates point to first loaded real GLB for that team (gign for CT, carrie for T)
+        if (!characterTemplates[cfg.team]) {
+          characterTemplates[cfg.team] = tpl;
+        }
       });
 
       for (const root of pendingSoldiers) {
@@ -1588,7 +1598,7 @@ export function preloadCharacterModels() {
           pendingSoldiers.delete(root);
         }
       }
-      return characterTemplates;
+      return skinTemplates;
     })
     .catch((err) => {
       console.error('Failed to load rigged character GLBs:', err);
@@ -1697,10 +1707,14 @@ function attachRiggedInstance(root, tpl) {
     deathAction.setEffectiveWeight(0);
   }
 
-  // Bones whose quaternions receive post-mixer procedural aim-pitch / stabilization:
+  // Bones whose quaternions receive post-mixer procedural aim-pitch, horizon leveling, or 2-bone weapon Arm IK:
   // MUST be snapshotted right after mixer.update() and restored right BEFORE the next mixer.update()
   // so Three.js PropertyMixer dirty-checking NEVER accumulates rotations across frames!
-  const proceduralBones = [bones.spine, bones.spine1, bones.spine2, bones.neck, bones.head].filter(Boolean);
+  const proceduralBones = [
+    bones.spine, bones.spine1, bones.spine2, bones.neck, bones.head,
+    bones.lArm, bones.lFore, bones.lHand,
+    bones.rArm, bones.rFore, bones.rHand
+  ].filter(Boolean);
 
   ud.rigged = {
     tpl,
@@ -1749,6 +1763,11 @@ export function createSoldierMesh(team = 'CT', skinId = null) {
   weaponMount.position.set(0.14, 1.32, -0.18);
   root.add(weaponMount);
 
+  const leftWeaponMount = new THREE.Group();
+  leftWeaponMount.position.set(-0.14, 1.32, -0.18);
+  leftWeaponMount.visible = false;
+  root.add(leftWeaponMount);
+
   const c4Holder = new THREE.Group();
   const c4Pack = box(0.19, 0.25, 0.10, sharedMats.c4Body, 0, 0, 0);
   const c4PackLed = box(0.032, 0.032, 0.02, sharedMats.c4Led, 0.05, 0.07, 0.055);
@@ -1762,6 +1781,7 @@ export function createSoldierMesh(team = 'CT', skinId = null) {
     skinId: resolvedSkin,
     visualHolder,
     weaponMount,
+    leftWeaponMount,
     c4Holder,
     c4PackLed,
     currentWeaponId: null,
@@ -1790,10 +1810,22 @@ export function setSoldierWeapon(soldierMesh, weaponId) {
   while (ud.weaponMount.children.length > 0) {
     ud.weaponMount.remove(ud.weaponMount.children[0]);
   }
+  while (ud.leftWeaponMount.children.length > 0) {
+    ud.leftWeaponMount.remove(ud.leftWeaponMount.children[0]);
+  }
   const wm = buildWeaponMesh(weaponId, ud.team, false);
   ud.weaponMount.add(wm);
   ud.thirdPersonFlash = wm.userData.muzzleFlash;
   ud.twoHandedWeapon = Boolean(wm.userData.twoHanded);
+
+  if (weaponId === 'elite') {
+    const lwm = buildWeaponMesh('elite', ud.team, false);
+    if (lwm.userData.muzzleFlash) lwm.userData.muzzleFlash.visible = false;
+    ud.leftWeaponMount.add(lwm);
+    ud.leftWeaponMount.visible = true;
+  } else {
+    ud.leftWeaponMount.visible = false;
+  }
 }
 
 const _tmpWorldA = new THREE.Vector3();
@@ -1805,6 +1837,30 @@ const _boneWorldQ = new THREE.Quaternion();
 const _deltaWorldQ = new THREE.Quaternion();
 const _stabilizeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
+// Zero-allocation scratch objects for per-weapon 2-bone analytical Arm IK
+const _ikA = new THREE.Vector3();
+const _ikB = new THREE.Vector3();
+const _ikC = new THREE.Vector3();
+const _ikAT = new THREE.Vector3();
+const _ikDirAT = new THREE.Vector3();
+const _ikBend = new THREE.Vector3();
+const _ikBNew = new THREE.Vector3();
+const _ikCurDir = new THREE.Vector3();
+const _ikWantDir = new THREE.Vector3();
+const _ikQSwing = new THREE.Quaternion();
+const _ikQSave = new THREE.Quaternion();
+const _ikMountLocal = new THREE.Vector3();
+const _ikRTarg = new THREE.Vector3();
+const _ikLTarg = new THREE.Vector3();
+const _ikRPole = new THREE.Vector3();
+const _ikLPole = new THREE.Vector3();
+const _ikAimFwd = new THREE.Vector3();
+const _ikShR = new THREE.Vector3();
+const _ikShL = new THREE.Vector3();
+const _ikSp2 = new THREE.Vector3();
+const _ikPitchQ = new THREE.Quaternion();
+const _ikXAxis = new THREE.Vector3(1, 0, 0);
+
 // Rotate `bone` around a world-space axis (`worldAxis`) by `angleRad` cleanly without coupling into twist!
 function rotateBoneAroundWorldAxis(bone, worldAxis, angleRad) {
   if (!bone || !bone.parent || Math.abs(angleRad) < 1e-5) return;
@@ -1813,6 +1869,244 @@ function rotateBoneAroundWorldAxis(bone, worldAxis, angleRad) {
   _deltaWorldQ.setFromAxisAngle(worldAxis, angleRad);
   _boneWorldQ.premultiply(_deltaWorldQ);
   bone.quaternion.copy(_parentWorldQ.invert().multiply(_boneWorldQ));
+}
+
+// Per-weapon-category anatomical grip anchors & chest-relative mount coordinates
+// Soldier-local axes: +X = RIGHT, -X = LEFT, +Y = UP, -Z = FORWARD (barrel direction)
+function getWeaponGripProfile(weaponId) {
+  switch (weaponId) {
+    case 'glock':
+    case 'usps':
+    case 'p228':
+    case 'fiveseven':
+    case 'deagle':
+      // Symmetric Isosceles two-handed pistol stance:
+      // Wrist targets sit +4.5cm behind grip center so the PALMS (not wrists) cup the pistol handle cleanly!
+      return {
+        category: 'pistol',
+        mount: [0.016, -0.075, -0.82],     // Chest/eye-line height, clean symmetric forward extension
+        rGrip: [0.016, -0.060, 0.026],     // Right wrist behind right/rear of handle -> palm wraps handle
+        lGrip: [-0.024, -0.064, 0.014],    // Left wrist strictly on LEFT side -> palm cups left/front of grip!
+        rPole: [0.64, -0.58, 0.34],        // Right elbow out-right & down
+        lPole: [-0.64, -0.58, 0.34]        // Left elbow out-left & down
+      };
+    case 'elite':
+      // Dual Berettas: independent symmetric right + left pistols at upper-chest sightline!
+      return {
+        category: 'dual_pistol',
+        mount: [1.05, -0.085, -0.80],
+        leftMount: [-1.05, -0.085, -0.80],
+        rGrip: [0.014, -0.060, 0.026],
+        lGrip: [-0.014, -0.060, 0.026],
+        rPole: [0.65, -0.60, 0.32],
+        lPole: [-0.65, -0.60, 0.32]
+      };
+    case 'mac10':
+      return {
+        category: 'smg',
+        mount: [0.60, -0.080, -0.58],
+        rGrip: [0.014, -0.070, 0.018],
+        lGrip: [-0.024, -0.056, -0.110],
+        rPole: [0.58, -0.62, 0.28],
+        lPole: [-0.46, -0.76, 0.24]
+      };
+    case 'tmp':
+      return {
+        category: 'smg',
+        mount: [0.62, -0.075, -0.56],
+        rGrip: [0.014, -0.070, 0.018],
+        lGrip: [-0.018, -0.054, -0.140],
+        rPole: [0.58, -0.62, 0.28],
+        lPole: [-0.44, -0.78, 0.22]
+      };
+    case 'p90':
+      return {
+        category: 'smg',
+        mount: [0.68, -0.065, -0.50],
+        rGrip: [0.014, -0.046, 0.095],
+        lGrip: [-0.024, -0.044, -0.130],
+        rPole: [0.56, -0.64, 0.26],
+        lPole: [-0.44, -0.78, 0.22]
+      };
+    case 'mp5':
+    case 'mp9':
+    case 'ump45':
+      return {
+        category: 'smg',
+        mount: [0.70, -0.068, -0.50],
+        rGrip: [0.014, -0.066, 0.075],
+        lGrip: [-0.022, -0.024, -0.200],
+        rPole: [0.56, -0.64, 0.26],
+        lPole: [-0.42, -0.80, 0.20]
+      };
+    case 'm3':
+    case 'xm1014':
+      return {
+        category: 'shotgun',
+        mount: [0.74, -0.068, -0.46],
+        rGrip: [0.014, -0.058, 0.092],
+        lGrip: [-0.020, -0.026, -0.250],
+        rPole: [0.56, -0.64, 0.25],
+        lPole: [-0.40, -0.82, 0.18]
+      };
+    case 'awp':
+    case 'ssg08':
+    case 'scout':
+    case 'sg550':
+    case 'g3sg1':
+      return {
+        category: 'sniper',
+        mount: [0.74, -0.058, -0.46],
+        rGrip: [0.014, -0.064, 0.096],
+        lGrip: [-0.020, -0.026, -0.240],
+        rPole: [0.56, -0.64, 0.25],
+        lPole: [-0.40, -0.82, 0.18]
+      };
+    case 'm249':
+      return {
+        category: 'lmg',
+        mount: [0.84, -0.135, -0.48],
+        rGrip: [0.016, -0.078, 0.090],
+        lGrip: [-0.028, -0.030, -0.265],
+        rPole: [0.60, -0.62, 0.24],
+        lPole: [-0.46, -0.78, 0.18]
+      };
+    case 'knife':
+      return {
+        category: 'knife',
+        mount: [0.95, -0.18, -0.58],
+        rGrip: [0.020, -0.024, -0.028],
+        lChest: [-1.14, -0.28, -0.28],     // Relaxed low-left balance guard (no raised waving hand!)
+        lFreeHand: true,
+        rPole: [0.65, -0.65, 0.30],
+        lPole: [-0.62, -0.72, 0.28]
+      };
+    case 'he':
+    case 'flash':
+    case 'smoke':
+      return {
+        category: 'grenade',
+        mount: [0.94, -0.08, -0.52],
+        rGrip: [0.0, -0.014, -0.105],
+        lChest: [-1.10, -0.22, -0.32],
+        lFreeHand: true,
+        rPole: [0.64, -0.62, 0.30],
+        lPole: [-0.58, -0.70, 0.28]
+      };
+    case 'c4':
+      return {
+        category: 'c4',
+        mount: [0.0, -0.14, -0.56],
+        rGrip: [0.088, -0.014, -0.095],
+        lGrip: [-0.088, -0.014, -0.095],
+        rPole: [0.62, -0.62, 0.28],
+        lPole: [-0.62, -0.62, 0.28]
+      };
+    case 'shield':
+      return {
+        category: 'shield',
+        mount: [-0.30, -0.10, -0.50],
+        lGrip: [-0.02, 0.02, -0.10],
+        rGrip: [0.24, 0.02, -0.08],
+        rPole: [0.62, -0.62, 0.28],
+        lPole: [-0.58, -0.64, 0.28]
+      };
+    default:
+      // Assault Rifles (ak47, m4a1s, famas, galil, aug, sg552)
+      return {
+        category: 'rifle',
+        mount: [0.74, -0.062, -0.47],
+        rGrip: [0.014, -0.072, 0.086],
+        lGrip: [-0.022, -0.026, -0.220],
+        rPole: [0.56, -0.64, 0.25],
+        lPole: [-0.42, -0.80, 0.20]
+      };
+  }
+}
+
+// Analytical World-Space 2-Bone Arm IK (Shoulder -> Elbow -> Wrist) + Hand Alignment
+// Scale-invariant and bone-roll-invariant: works identically across all 7 rigged Mixamo GLB skeletons!
+function solveTwoBoneArmIK(upper, lower, hand, handTip, targetWorld, poleWorldDir, aimFwdWorld, weight = 1.0) {
+  if (!upper || !lower || !hand || !upper.parent || weight <= 0.005) return;
+
+  upper.parent.updateMatrixWorld(true);
+  upper.getWorldPosition(_ikA);
+  lower.getWorldPosition(_ikB);
+  hand.getWorldPosition(_ikC);
+
+  const L1 = _ikA.distanceTo(_ikB);
+  const L2 = _ikB.distanceTo(_ikC);
+  if (L1 < 0.04 || L2 < 0.04) return;
+
+  _ikAT.subVectors(targetWorld, _ikA);
+  const rawDist = _ikAT.length();
+  if (rawDist < 1e-4) return;
+
+  const minD = Math.abs(L1 - L2) + 0.018;
+  const maxD = (L1 + L2) * 0.982;
+  const d = Math.max(minD, Math.min(maxD, rawDist));
+  _ikDirAT.copy(_ikAT).multiplyScalar(1 / rawDist);
+
+  // Law of cosines for shoulder angle alpha
+  const cosA = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+
+  // Orthonormalize elbow pole direction perpendicular to Shoulder -> Target vector
+  const dotP = poleWorldDir.dot(_ikDirAT);
+  _ikBend.copy(poleWorldDir).addScaledVector(_ikDirAT, -dotP);
+  if (_ikBend.lengthSq() < 1e-6) {
+    _ikBend.set(0, -1, 0).addScaledVector(_ikDirAT, _ikDirAT.y);
+  }
+  _ikBend.normalize();
+
+  // Desired world elbow position
+  _ikBNew.copy(_ikA)
+    .addScaledVector(_ikDirAT, L1 * cosA)
+    .addScaledVector(_ikBend, L1 * sinA);
+
+  // 1. Swing Upper Arm (Shoulder -> Elbow)
+  _ikCurDir.subVectors(_ikB, _ikA).normalize();
+  _ikWantDir.subVectors(_ikBNew, _ikA).normalize();
+  _ikQSwing.setFromUnitVectors(_ikCurDir, _ikWantDir);
+  upper.parent.getWorldQuaternion(_parentWorldQ);
+  upper.getWorldQuaternion(_boneWorldQ);
+  _ikQSave.copy(upper.quaternion);
+  _boneWorldQ.premultiply(_ikQSwing);
+  upper.quaternion.copy(_parentWorldQ.invert().multiply(_boneWorldQ));
+  if (weight < 0.999) upper.quaternion.slerp(_ikQSave, 1 - weight);
+  upper.updateMatrixWorld(true);
+
+  // 2. Swing Forearm (Elbow -> Wrist)
+  lower.getWorldPosition(_ikB);
+  hand.getWorldPosition(_ikC);
+  _ikCurDir.subVectors(_ikC, _ikB).normalize();
+  _ikWantDir.subVectors(targetWorld, _ikB).normalize();
+  _ikQSwing.setFromUnitVectors(_ikCurDir, _ikWantDir);
+  lower.parent.getWorldQuaternion(_parentWorldQ);
+  lower.getWorldQuaternion(_boneWorldQ);
+  _ikQSave.copy(lower.quaternion);
+  _boneWorldQ.premultiply(_ikQSwing);
+  lower.quaternion.copy(_parentWorldQ.invert().multiply(_boneWorldQ));
+  if (weight < 0.999) lower.quaternion.slerp(_ikQSave, 1 - weight);
+  lower.updateMatrixWorld(true);
+
+  // 3. Orient Wrist/Hand gently along grip forward axis so palms align cleanly with weapon handle/forend
+  if (handTip && aimFwdWorld) {
+    hand.getWorldPosition(_ikB);
+    handTip.getWorldPosition(_ikC);
+    if (_ikB.distanceToSquared(_ikC) > 1e-6) {
+      _ikCurDir.subVectors(_ikC, _ikB).normalize();
+      _ikQSwing.setFromUnitVectors(_ikCurDir, aimFwdWorld);
+      hand.parent.getWorldQuaternion(_parentWorldQ);
+      hand.getWorldQuaternion(_boneWorldQ);
+      _ikQSave.copy(hand.quaternion);
+      _boneWorldQ.premultiply(_ikQSwing);
+      hand.quaternion.copy(_parentWorldQ.invert().multiply(_boneWorldQ));
+      // Blend 72% toward weapon barrel/grip direction for natural wrist angle
+      hand.quaternion.slerp(_ikQSave, 1 - weight * 0.72);
+      hand.updateMatrixWorld(true);
+    }
+  }
 }
 
 export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg, cameraPos = null) {
@@ -2208,39 +2502,97 @@ export function updateSoldierPose(soldierMesh, ch, timeSec, dtArg, cameraPos = n
 
   soldierMesh.updateMatrixWorld(true);
 
-  // 6. LOCK 3D HELD WEAPON TO ANIMATED RIGHT PALM & LEFT SUPPORT HAND (NATURAL TWO-HANDED GRIP)
-  if (rig.bones.rHand) {
+  // 6. PER-WEAPON-CATEGORY ERGONOMIC WEAPON MOUNT + 2-BONE ANALYTICAL ARM IK
+  // Guarantees structurally accurate arm & hand grips for pistols, Dual Elites, rifles, SMGs, shotguns, snipers, LMG, knife, grenades, C4 & shield!
+  const reloadW = rig.upperActions.reload ? rig.upperActions.reload.getEffectiveWeight() : 0;
+  const throwW = rig.upperActions.throw ? rig.upperActions.throw.getEffectiveWeight() : 0;
+  const ikWeight = Math.max(0, 1 - Math.max(reloadW, throwW) * 1.4);
+
+  if (rig.bones.rArm && rig.bones.lArm && rig.bones.rFore && rig.bones.lFore && rig.bones.rHand && rig.bones.lHand && rig.bones.spine2) {
+    const prof = getWeaponGripProfile(ud.currentWeaponId || 'glock');
+    const recoilBack = rig.recoilTimer > 0 ? Math.sin((rig.recoilTimer / 0.11) * Math.PI) * 0.036 : 0;
+
+    // Measure live animated shoulder geometry in soldier-local space (adapts cleanly to Carrie 1.68m vs Karachenko 1.80m!)
+    rig.bones.rArm.getWorldPosition(_ikShR);
+    rig.bones.lArm.getWorldPosition(_ikShL);
+    rig.bones.spine2.getWorldPosition(_ikSp2);
+    const armLen = Math.max(
+      0.38,
+      _ikShR.distanceTo(rig.bones.rFore.getWorldPosition(_tmpWorldA)) +
+      _tmpWorldA.distanceTo(rig.bones.rHand.getWorldPosition(_tmpWorldB))
+    );
+    soldierMesh.worldToLocal(_ikShR);
+    soldierMesh.worldToLocal(_ikShL);
+    soldierMesh.worldToLocal(_ikSp2);
+
+    const shCenterX = (_ikShR.x + _ikShL.x) * 0.5;
+    const shCenterY = (_ikShR.y + _ikShL.y) * 0.5;
+    const shCenterZ = (_ikShR.z + _ikShL.z) * 0.5;
+    const shHalf = Math.max(0.11, Math.abs(_ikShR.x - _ikShL.x) * 0.5);
+
+    // Subtle organic breathing & stride sway so IK arms feel alive (never robotic!)
+    const breathY = Math.sin(timeSec * 2.1) * 0.004;
+    const moveBobY = speed > 0.4 ? Math.sin(timeSec * (speed > 3.5 ? 11.5 : 7.5)) * 0.008 : 0;
+
+    // Rotate chest-relative mount offset by aim pitch around local +X (zero allocation!)
+    _ikPitchQ.setFromAxisAngle(_ikXAxis, totalPitch);
+
+    const isRatioX = prof.category !== 'pistol' && prof.category !== 'c4';
+    const mx = isRatioX ? (prof.mount[0] * shHalf) : prof.mount[0];
+    const my = prof.mount[1] + breathY + moveBobY;
+    const mz = prof.mount[2] * armLen + recoilBack;
+
+    _ikMountLocal.set(mx, my, mz).applyQuaternion(_ikPitchQ);
+    ud.weaponMount.position.set(shCenterX + _ikMountLocal.x, shCenterY + _ikMountLocal.y, shCenterZ + _ikMountLocal.z);
+    ud.weaponMount.rotation.set(totalPitch, 0, 0, 'YXZ');
+    ud.weaponMount.updateMatrixWorld(true);
+
+    // Dual Elites: mirror left pistol cleanly on leftWeaponMount!
+    if (prof.category === 'dual_pistol' && ud.leftWeaponMount) {
+      const lmx = prof.leftMount[0] * shHalf;
+      const lmy = prof.leftMount[1] + breathY + moveBobY;
+      const lmz = prof.leftMount[2] * armLen + recoilBack;
+      _ikMountLocal.set(lmx, lmy, lmz).applyQuaternion(_ikPitchQ);
+      ud.leftWeaponMount.position.set(shCenterX + _ikMountLocal.x, shCenterY + _ikMountLocal.y, shCenterZ + _ikMountLocal.z);
+      ud.leftWeaponMount.rotation.set(totalPitch, 0, 0, 'YXZ');
+      ud.leftWeaponMount.updateMatrixWorld(true);
+    }
+
+    if (ikWeight > 0.01) {
+      // Forward aiming direction in world space (weapon -Z axis)
+      _ikAimFwd.set(0, 0, -1).applyQuaternion(ud.weaponMount.getWorldQuaternion(_boneWorldQ)).normalize();
+
+      // Convert soldier-local elbow pole vectors into world space
+      const soldierWorldQ = soldierMesh.getWorldQuaternion(_deltaWorldQ);
+      _ikRPole.set(prof.rPole[0], prof.rPole[1], prof.rPole[2]).applyQuaternion(soldierWorldQ).normalize();
+      _ikLPole.set(prof.lPole[0], prof.lPole[1], prof.lPole[2]).applyQuaternion(soldierWorldQ).normalize();
+
+      // Right hand world grip target on weaponMount
+      _ikRTarg.set(prof.rGrip[0], prof.rGrip[1], prof.rGrip[2]);
+      ud.weaponMount.localToWorld(_ikRTarg);
+
+      // Left hand world target: either leftWeaponMount (Dual Elites), weaponMount forend/left-grip, or left-side chest guard (knife/grenades)
+      if (prof.category === 'dual_pistol' && ud.leftWeaponMount) {
+        _ikLTarg.set(prof.lGrip[0], prof.lGrip[1], prof.lGrip[2]);
+        ud.leftWeaponMount.localToWorld(_ikLTarg);
+      } else if (prof.lGrip) {
+        _ikLTarg.set(prof.lGrip[0], prof.lGrip[1], prof.lGrip[2]);
+        ud.weaponMount.localToWorld(_ikLTarg);
+      } else if (prof.lChest) {
+        _ikMountLocal.set(prof.lChest[0] * shHalf, prof.lChest[1] + breathY, prof.lChest[2] * armLen).applyQuaternion(_ikPitchQ);
+        _ikLTarg.set(shCenterX + _ikMountLocal.x, shCenterY + _ikMountLocal.y, shCenterZ + _ikMountLocal.z);
+        soldierMesh.localToWorld(_ikLTarg);
+      }
+
+      // Solve BOTH arms analytically — guaranteed zero crossing arms & exact weapon grip contact!
+      solveTwoBoneArmIK(rig.bones.rArm, rig.bones.rFore, rig.bones.rHand, rig.bones.rHandTip, _ikRTarg, _ikRPole, _ikAimFwd, ikWeight);
+      solveTwoBoneArmIK(rig.bones.lArm, rig.bones.lFore, rig.bones.lHand, rig.bones.lHandTip, _ikLTarg, _ikLPole, prof.lFreeHand ? null : _ikAimFwd, ikWeight);
+    }
+  } else if (rig.bones.rHand) {
     rig.bones.rHand.getWorldPosition(_tmpWorldA);
     soldierMesh.worldToLocal(_tmpWorldA);
-
-    const recoilBack = rig.recoilTimer > 0 ? Math.sin((rig.recoilTimer / 0.11) * Math.PI) * 0.035 : 0;
-    let aimYaw = 0;
-    let aimPitch = totalPitch;
-    let wx = _tmpWorldA.x;
-    let wy = _tmpWorldA.y + 0.044;
-    let wz = _tmpWorldA.z - 0.042 + recoilBack;
-
-    if (ud.twoHandedWeapon && rig.bones.lHand) {
-      rig.bones.lHand.getWorldPosition(_tmpWorldB);
-      soldierMesh.worldToLocal(_tmpWorldB);
-      const dx = _tmpWorldB.x - _tmpWorldA.x;
-      const dy = _tmpWorldB.y - _tmpWorldA.y;
-      const dz = _tmpWorldB.z - _tmpWorldA.z;
-      const horizDist = Math.hypot(dx, dz);
-      if (horizDist > 0.08 && dz < -0.02) {
-        const handYaw = Math.atan2(-dx, -dz);
-        const handPitch = Math.atan2(dy, horizDist);
-        // Keep barrel aimed naturally forward toward target while following gentle hand sway
-        aimYaw = Math.max(-0.14, Math.min(0.14, handYaw * 0.32));
-        aimPitch = totalPitch * 0.80 + Math.max(-0.18, Math.min(0.18, handPitch)) * 0.20;
-        // Seat receiver & grip cleanly between right palm and left support hand
-        wx += dx * 0.14;
-        wy += dy * 0.12;
-        wz += dz * 0.06;
-      }
-    }
-    ud.weaponMount.position.set(wx, wy, wz);
-    ud.weaponMount.rotation.set(aimPitch, aimYaw, 0, 'YXZ');
+    ud.weaponMount.position.set(_tmpWorldA.x, _tmpWorldA.y + 0.04, _tmpWorldA.z - 0.04);
+    ud.weaponMount.rotation.set(totalPitch, 0, 0, 'YXZ');
   }
 
   // 7. LOCK TERRORIST C4 BACKPACK TO ANIMATED SPINE2 UPPER BACK

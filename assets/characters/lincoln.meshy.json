@@ -1,0 +1,14 @@
+{
+  "character": "lincoln",
+  "provider": "meshy-v2",
+  "multi_image_task_id": "01a2c38f-1214-72eb-b628-4587c86978c4",
+  "rig_task_id": "01a2c391-426a-7562-a49b-214031e6cad4",
+  "ai_model": "meshy-7.5",
+  "texture_model": "meshy-7",
+  "enable_pbr": true,
+  "topology": "quad",
+  "face_count": 24899,
+  "skeleton_template": "mixamo",
+  "height_meters": 1.79,
+  "glb_size_bytes": 11409460
+}

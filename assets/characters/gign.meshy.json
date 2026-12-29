@@ -1,0 +1,14 @@
+{
+  "character": "gign",
+  "provider": "meshy-v2",
+  "multi_image_task_id": "01a2c38c-0464-7089-95bb-852ae55b51da",
+  "rig_task_id": "01a2c38e-94d9-7757-962e-d7add6b0a20e",
+  "ai_model": "meshy-7.5",
+  "texture_model": "meshy-7",
+  "enable_pbr": true,
+  "topology": "quad",
+  "face_count": 24134,
+  "skeleton_template": "mixamo",
+  "height_meters": 1.78,
+  "glb_size_bytes": 12436560
+}

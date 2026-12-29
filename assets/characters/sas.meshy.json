@@ -1,0 +1,14 @@
+{
+  "character": "sas",
+  "provider": "meshy-v2",
+  "multi_image_task_id": "01a2c38c-0405-72ef-8193-ee815c5fdac7",
+  "rig_task_id": "01a2c38e-64c2-7467-8bf4-08c475869d6f",
+  "ai_model": "meshy-7.5",
+  "texture_model": "meshy-7",
+  "enable_pbr": true,
+  "topology": "quad",
+  "face_count": 22967,
+  "skeleton_template": "mixamo",
+  "height_meters": 1.77,
+  "glb_size_bytes": 12418184
+}
