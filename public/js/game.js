@@ -2,6 +2,11 @@
 // Unifies 3D Rendering, CS2 Movement/Recoil Physics, Wi-Fi Multiplayer, Bot AI, C4 Bomb, Grenades, Radar & HUD Editor
 
 import * as THREE from '/vendor/three.module.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SoundEngine } from './audio.js';
 import {
   WEAPONS,
@@ -15,10 +20,83 @@ import {
   sampleSupportingFloor
 } from './physics-weapons.js';
 import { getWeaponShopIcon } from './weapon-icons.js';
-import { buildDust2Map, getDust2Callout, updateDust2Doors, resetDust2Doors } from './map-dust2.js';
+import {
+  buildDust2Map,
+  getDust2Callout,
+  updateDust2Doors,
+  resetDust2Doors,
+  updateDust2Atmosphere,
+  computeBulletGlassDamage,
+  applyGlassBulletDamage,
+  applyGlassExplosionDamage,
+  resetDust2Glass
+} from './map-dust2.js';
 import { GUN_SMOKE_TEX, buildWeaponMesh, createSoldierMesh, preloadCharacterModels, updateSoldierPose } from './models.js';
 import { createBotEntity, botPerformBuy, computeBotInput } from './bots.js';
 import { TouchControlsAndEditor } from './hud-editor.js';
+
+// Cinematic Overcast Rainy Daylight Color Grading Shader:
+// Crisp daylight tactical readability with cool slate-blue overcast shadows, warm lamp/headlight highlights & filmic contrast
+const CINEMATIC_COLOR_GRADING_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 }
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    varying vec2 vUv;
+
+    float randGrain(vec2 co) {
+      return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453);
+    }
+
+    void main() {
+      vec4 tex = texture2D(tDiffuse, vUv);
+      vec3 col = clamp(tex.rgb, 0.0, 1.0);
+
+      // 1. Gentle filmic S-curve contrast (preserves bright overcast visibility while keeping crisp depth)
+      vec3 sCurve = col * col * (3.0 - 2.0 * col);
+      col = mix(col, sCurve, 0.18);
+
+      // 2. Luminance-weighted Split-Toning:
+      //    Shadows -> cool overcast rain slate-blue (no dark crush so enemies in tunnels/corners stay legible)
+      //    Highlights -> warm cinema amber/gold on streetlamps, headlights & muzzle flashes
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      float shadowWeight = smoothstep(0.46, 0.04, luma);
+      float highWeight = smoothstep(0.54, 0.98, luma);
+
+      vec3 coldShadowTint = vec3(0.92, 0.96, 1.06);
+      col = mix(col, col * coldShadowTint, shadowWeight * 0.48);
+      col += vec3(0.002, 0.006, 0.014) * shadowWeight;
+
+      vec3 warmHighlightGain = vec3(1.06, 1.02, 0.94);
+      col = mix(col, col * warmHighlightGain, highWeight * 0.42);
+
+      // 3. Controlled daylight film vibrance (keeps graffiti, neon & player silhouettes crisp)
+      float l2 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(l2), col, 1.09);
+
+      // 4. Subtle lens vignette (soft framing without darkening corners)
+      vec2 centered = vUv - 0.5;
+      float vig = 1.0 - dot(centered, centered) * 0.20;
+      col *= clamp(vig, 0.86, 1.0);
+
+      // 5. Fine film grain (prevents overcast sky / cloud gradient banding)
+      float grain = (randGrain(vUv * 512.0 + fract(uTime)) - 0.5) * 0.010;
+      col = clamp(col + grain, 0.0, 1.0);
+
+      gl_FragColor = vec4(col, tex.a);
+    }
+  `
+};
 
 // Modern Web Guidance fallback for <dialog closedby="any">
 if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
@@ -50,26 +128,52 @@ class CS2Dust2Game {
   constructor() {
     this.sound = new SoundEngine();
 
-    // Renderer & Scene (Classic Counter-Strike 1.2 GoldSrc Crisp Pipeline)
+    // Renderer & Scene (HDR PBR + Planar Reflections + UnrealBloom + Overcast Daylight Color Grading Pipeline)
     this.canvas = document.getElementById('game-canvas');
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !isMobile, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.35 : 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.BasicShadowMap;
-    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 280);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    // Build Canonical CS 1.2 Dust 2 Map & Preload Rigged CT/T Character GLBs
-    this.world = buildDust2Map(this.scene);
+    // Build Canonical Dust 2 Map (Overcast Rainy Daylight, Storm Clouds, Lightning, PBR Cracked Asphalt, Planar Reflections & Damageable Glass)
+    this.world = buildDust2Map(this.scene, this.renderer);
     preloadCharacterModels();
 
-    // First-Person Viewmodel Rig & Dynamic Muzzle Flash Light attached to Camera
+    // HDR Post-Processing Composer: RenderPass -> UnrealBloomPass (neon/headlights/lightning) -> OutputPass (ACES) -> CinematicColorGradingPass
+    const rtParams = { type: THREE.HalfFloatType };
+    const composerRT = new THREE.WebGLRenderTarget(
+      Math.max(2, Math.floor(window.innerWidth * this.renderer.getPixelRatio())),
+      Math.max(2, Math.floor(window.innerHeight * this.renderer.getPixelRatio())),
+      rtParams
+    );
+    this.composer = new EffectComposer(this.renderer, composerRT);
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      isMobile ? 0.34 : 0.44, // Soft cinematic halo on neon, headlights & lightning without washing out overcast sky
+      0.55,                   // Soft bloom radius
+      1.12                    // Threshold > 1.0: daylight sky & clouds stay crisp; HDR neon, headlights & lightning bloom!
+    );
+    this.outputPass = new OutputPass();
+    this.colorGradingPass = new ShaderPass(CINEMATIC_COLOR_GRADING_SHADER);
+    this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(this.outputPass);
+    this.composer.addPass(this.colorGradingPass);
+
+    // First-Person Viewmodel Rig & Dynamic Muzzle Flash Light attached to Camera (hidden from planar reflections!)
     this.viewmodelRig = new THREE.Group();
+    this.viewmodelRig.userData.hideInReflection = true;
     this.camera.add(this.viewmodelRig);
     this.muzzleLight = new THREE.PointLight(0xffa84c, 0, 6.2, 2);
     this.muzzleLight.position.set(0.24, -0.16, -0.88);
@@ -240,9 +344,28 @@ class CS2Dust2Game {
   }
 
   onResize() {
-    this.camera.aspect = window.innerWidth / window.innerHeight;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.setSize(w, h);
+    }
+  }
+
+  renderFrame(timeSec = 0) {
+    if (this.colorGradingPass?.uniforms?.uTime) {
+      this.colorGradingPass.uniforms.uTime.value = timeSec;
+    }
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   // =========================================================================
@@ -1021,6 +1144,7 @@ class CS2Dust2Game {
     this.worldC4Mesh.visible = false;
     this.clearSmokes();
     resetDust2Doors(this.world);
+    resetDust2Glass(this.world);
 
     this.reconcileBotCounts();
 
@@ -1530,9 +1654,21 @@ class CS2Dust2Game {
           continue;
         }
       } else if (worldHit && isFirearm) {
-        const sparkCol = worldHit.tag === 'glass_wall' || worldHit.tag === 'glass_rail' ? 0x66f3ff : 0xffd24d;
-        this.spawnImpactSpark(worldHit.point, sparkCol, pelletCount > 1 ? 3 : 6);
-        this.spawnBulletDecal(worldHit.point, worldHit.normal, worldHit.tag);
+        const isGlassHit = Boolean(worldHit.glassId) || worldHit.tag === 'glass_wall' || worldHit.tag === 'glass_rail' || worldHit.tag === 'car_glass' || worldHit.tag === 'glass_obstacle' || worldHit.tag === 'ceiling';
+        if (isGlassHit && worldHit.glassId) {
+          const glassDmg = computeBulletGlassDamage(wep, worldHit.distance);
+          const crackRes = applyGlassBulletDamage(this.world, worldHit.glassId, worldHit.point, worldHit.normal, glassDmg);
+          this.spawnGlassShards(worldHit.point, worldHit.normal, crackRes ? crackRes.shardCount : 6);
+          const distToLocal = Math.hypot(
+            worldHit.point.x - this.localPlayer.x,
+            worldHit.point.y - (this.localPlayer.y + 1.4),
+            worldHit.point.z - this.localPlayer.z
+          );
+          this.sound.playGlassBreak(Boolean(crackRes?.shattered || crackRes?.fullyDestroyed), distToLocal);
+        } else if (!isGlassHit) {
+          this.spawnImpactSpark(worldHit.point, 0xffd24d, pelletCount > 1 ? 3 : 6);
+          this.spawnBulletDecal(worldHit.point, worldHit.normal, worldHit.tag);
+        }
       }
 
       if (this.isOnline && p === 0) {
@@ -1836,7 +1972,18 @@ class CS2Dust2Game {
         }
       }
     } else if (g.type === 'he') {
-      this.spawnImpactSpark({ x: g.x, y: g.y + 0.4, z: g.z }, 0xff9338, 22);
+      const blastOrigin = { x: g.x, y: g.y + 0.4, z: g.z };
+      this.spawnImpactSpark(blastOrigin, 0xff9338, 22);
+      const crackedGlass = applyGlassExplosionDamage(this.world, blastOrigin, 'he', raycastWorld);
+      let anyShattered = false;
+      for (const hit of crackedGlass) {
+        this.spawnGlassShards(hit.point, { x: 0, y: 1, z: 0 }, hit.shardCount);
+        if (hit.shattered || hit.fullyDestroyed) anyShattered = true;
+      }
+      if (crackedGlass.length > 0) {
+        const blastDist = Math.hypot(blastOrigin.x - this.localPlayer.x, blastOrigin.y - this.localPlayer.y, blastOrigin.z - this.localPlayer.z);
+        this.sound.playGlassBreak(anyShattered, blastDist);
+      }
       if (this.isHost) {
         const attacker = this.getAllCharacters().find((c) => c.id === g.ownerId) || null;
         for (const ch of this.getAllCharacters()) {
@@ -1945,7 +2092,12 @@ class CS2Dust2Game {
       if (this.isHost && nowMs >= this.bomb.explodeAt) {
         this.bomb.exploded = true;
         this.sound.playExplosion('c4');
-        this.spawnImpactSpark({ x: this.bomb.x, y: this.bomb.y + 0.6, z: this.bomb.z }, 0xff6224, 40);
+        const c4Origin = { x: this.bomb.x, y: this.bomb.y + 0.6, z: this.bomb.z };
+        this.spawnImpactSpark(c4Origin, 0xff6224, 40);
+        const crackedGlass = applyGlassExplosionDamage(this.world, c4Origin, 'c4', raycastWorld);
+        for (const hit of crackedGlass) {
+          this.spawnGlassShards(hit.point, { x: 0, y: 1, z: 0 }, hit.shardCount);
+        }
         this.endRound('T', `Бомба C4 взорвалась на точке ${this.bomb.site}!`, 3500);
       }
     }
@@ -2471,6 +2623,20 @@ class CS2Dust2Game {
         const sMesh = this.characterMeshes.get(ev.shooterId);
         if (sMesh?.userData?.rigged) sMesh.userData.rigged.recoilTimer = 0.11;
         if (sMesh?.userData?.thirdPersonFlash) this.triggerMuzzleBlastGroup(sMesh.userData.thirdPersonFlash, false);
+        if (ev.origin && ev.endPoint) {
+          const dx = ev.endPoint.x - ev.origin.x;
+          const dy = ev.endPoint.y - ev.origin.y;
+          const dz = ev.endPoint.z - ev.origin.z;
+          const dist = Math.hypot(dx, dy, dz);
+          if (dist > 0.2) {
+            const hit = raycastWorld(ev.origin, { x: dx / dist, y: dy / dist, z: dz / dist }, dist + 0.15, this.world, false);
+            if (hit?.glassId) {
+              const dmg = computeBulletGlassDamage(WEAPONS[ev.weaponId], hit.distance);
+              const res = applyGlassBulletDamage(this.world, hit.glassId, hit.point, hit.normal, dmg);
+              this.spawnGlassShards(hit.point, hit.normal, res ? res.shardCount : 5);
+            }
+          }
+        }
         break;
       }
       case 'grenade_thrown': {
@@ -2518,6 +2684,7 @@ class CS2Dust2Game {
         this.worldC4Mesh.visible = false;
         this.clearSmokes();
         resetDust2Doors(this.world);
+        resetDust2Glass(this.world);
         this.resetCharacterLoadoutIfDead(this.localPlayer, false);
         this.spawnEntityAtTeamBase(this.localPlayer, 1);
         this.equipViewmodel(this.localPlayer.activeWeapon);
@@ -2844,14 +3011,13 @@ class CS2Dust2Game {
   }
 
   spawnBulletDecal(pt, normal, hitTag = 'wall') {
-    if (hitTag === 'door') return;
-    const isGlass = hitTag === 'glass_wall' || hitTag === 'glass_rail';
+    if (hitTag === 'door' || hitTag === 'glass_wall' || hitTag === 'glass_rail' || hitTag === 'glass_obstacle' || hitTag === 'car_glass' || hitTag === 'ceiling') return;
     const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(isGlass ? 0.16 : 0.13, isGlass ? 0.16 : 0.13),
+      new THREE.PlaneGeometry(0.13, 0.13),
       new THREE.MeshBasicMaterial({
-        color: isGlass ? 0x99f6ff : 0x101318,
+        color: 0x101318,
         transparent: true,
-        opacity: isGlass ? 0.78 : 0.88,
+        opacity: 0.88,
         side: THREE.DoubleSide,
         depthWrite: false
       })
@@ -2883,6 +3049,36 @@ class CS2Dust2Game {
         vy: Math.random() * 3.8,
         vz: (Math.random() - 0.5) * 4.5,
         expiresAt: performance.now() + 260 + Math.random() * 180
+      });
+    }
+  }
+
+  spawnGlassShards(pt, normal = { x: 0, y: 1, z: 0 }, count = 7) {
+    const n = normal || { x: 0, y: 1, z: 0 };
+    for (let i = 0; i < count; i++) {
+      const sx = 0.03 + Math.random() * 0.09;
+      const sy = 0.04 + Math.random() * 0.11;
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(sx, sy, 0.012),
+        new THREE.MeshBasicMaterial({
+          color: i % 3 === 0 ? 0xe6fbff : 0x7beeff,
+          transparent: true,
+          opacity: 0.82
+        })
+      );
+      m.position.set(
+        pt.x + n.x * 0.04 + (Math.random() - 0.5) * 0.14,
+        pt.y + n.y * 0.04 + (Math.random() - 0.5) * 0.14,
+        pt.z + n.z * 0.04 + (Math.random() - 0.5) * 0.14
+      );
+      m.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+      this.scene.add(m);
+      this.fxImpacts.push({
+        mesh: m,
+        vx: n.x * (1.8 + Math.random() * 3.4) + (Math.random() - 0.5) * 4.2,
+        vy: 1.2 + Math.random() * 3.6,
+        vz: n.z * (1.8 + Math.random() * 3.4) + (Math.random() - 0.5) * 4.2,
+        expiresAt: performance.now() + 360 + Math.random() * 320
       });
     }
   }
@@ -3223,13 +3419,15 @@ class CS2Dust2Game {
     this.lastFrameTime = nowMs;
 
     if (!this.inMatch) {
-      // Cinematic aerial orbit over CS 1.2 Neo-Dust2 showcasing Panoramic Glass & Wall Graffiti!
+      // Cinematic aerial orbit over Rainy Neo-Noire Dust 2 showcasing Wet Road Reflections, Volumetric Lamps & Neon!
+      const timeSec = nowMs * 0.001;
       const t = nowMs * 0.00019;
       this.camera.position.set(Math.cos(t) * 32, 13.8, Math.sin(t) * 32);
       this.camera.lookAt(3, 2.4, -9);
       if (this.viewWeaponMesh) this.viewWeaponMesh.visible = false;
-      updateDust2Doors(this.world, [], dt, nowMs * 0.001, null);
-      this.renderer.render(this.scene, this.camera);
+      updateDust2Doors(this.world, [], dt, timeSec, null);
+      updateDust2Atmosphere(this.world, this.camera, dt, timeSec);
+      this.renderFrame(timeSec);
       requestAnimationFrame((nt) => this.loop(nt));
       return;
     }
@@ -3437,13 +3635,14 @@ class CS2Dust2Game {
       updateSoldierPose(mesh, ch, timeSec, dt);
     }
 
-    // 7. Update C4 Bomb, Projectiles, Smokes, Tracers & HUD
+    // 7. Update C4 Bomb, Projectiles, Smokes, Rain/Storm Clouds/Lightning/Volumetrics, Tracers & HUD
     this.updateBombLogic(nowMs, dt);
     this.updateProjectilesAndSmokes(nowMs, dt);
     this.updateVisualFx(nowMs, dt);
+    updateDust2Atmosphere(this.world, this.camera, dt, timeSec, (intensity) => this.sound.playThunder(intensity));
     this.updateHUD(nowMs);
 
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame(timeSec);
     requestAnimationFrame((nt) => this.loop(nt));
   }
 

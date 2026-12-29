@@ -1,35 +1,44 @@
-// Classic Counter-Strike 1.2 (GoldSrc WAD Pixel-Crisp Graphics) — 100% Canonical de_dust2 Layout
-// Reimagined with Futuristic Panoramic Glass Curtain-Wall Architecture, Cyber-Metropolis Skyline & Insane Wall Graffiti Murals
+// Counter-Strike 1.2 / Neo-Noire Rainy Cyber-Metropolis — 100% Canonical de_dust2 Layout
+// Upgraded with PBR Cracked Wet Asphalt, Planar Road Reflections, HDR Neon & Headlights,
+// Volumetric Rain-Lit Streetlamps, Logical Grounded Obstacles & Real-Damage Glass Fractures
 
 import * as THREE from '/vendor/three.module.js';
+import {
+  makeRng,
+  createPbrTexture,
+  createNormalMapFromHeightCanvas,
+  createCrackedAsphaltPbrSet,
+  createOvercastDayEnvironment,
+  createNightCityEnvironment,
+  WetRoadReflector,
+  createMergedHorizontalRectsGeometry,
+  createVolumetricConeMaterial,
+  createRainSystem,
+  createStormSkyAndClouds,
+  createLightningSystem,
+  computeBulletGlassDamage,
+  applyGlassBulletDamage,
+  applyGlassExplosionDamage,
+  resetDust2Glass
+} from './map-fx.js';
 
-function createWadTexture(w, h, drawFn, repeatX = 1, repeatY = 1, transparent = false) {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  drawFn(ctx, w, h);
+export {
+  createOvercastDayEnvironment,
+  createNightCityEnvironment,
+  computeBulletGlassDamage,
+  applyGlassBulletDamage,
+  applyGlassExplosionDamage,
+  resetDust2Glass
+};
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  // Authentic CS 1.2 / Half-Life GoldSrc crisp WAD texel filtering
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  return tex;
-}
-
-// Seeded deterministic PRNG so procedural WAD noise & wild graffiti look crisp and consistent
-function makeRng(seed = 1337) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
+function createWadTexture(w, h, drawFn, repeatX = 1, repeatY = 1) {
+  return createPbrTexture(w, h, drawFn, {
+    repeatX,
+    repeatY,
+    srgb: true,
+    crisp: false,
+    anisotropy: 8
+  });
 }
 
 function drawSpraySplatter(ctx, cx, cy, radius, color, count, rng, drips = true) {
@@ -57,339 +66,497 @@ function drawSpraySplatter(ctx, cx, cy, radius, color, count, rng, drips = true)
 export function createDust2Materials() {
   const rng = makeRng(10212);
 
-  // 1. Futuristic Neo-Brutalist Titanium/Concrete WAD Panel (with GoldSrc bevel seams & baked lightmap gradient)
-  const wallBase = createWadTexture(128, 128, (ctx, w, h) => {
+  // 0. PBR Cracked Wet Asphalt (512x512 Albedo + Normal + Roughness + Puddle/Crack Mask)
+  const asphaltPbr = createCrackedAsphaltPbrSet(40412);
+
+  // 1. PBR Neo-Brutalist Rain-Dampened Concrete/Titanium Architectural Wall Panel (Overcast Daylight Calibrated)
+  const wallHeightCanvas = document.createElement('canvas');
+  wallHeightCanvas.width = 256;
+  wallHeightCanvas.height = 256;
+  const whCtx = wallHeightCanvas.getContext('2d');
+  whCtx.fillStyle = '#888888';
+  whCtx.fillRect(0, 0, 256, 256);
+
+  const wallRoughCanvas = document.createElement('canvas');
+  wallRoughCanvas.width = 256;
+  wallRoughCanvas.height = 256;
+  const wrCtx = wallRoughCanvas.getContext('2d');
+  wrCtx.fillStyle = '#b4b4b4';
+  wrCtx.fillRect(0, 0, 256, 256);
+
+  const wallBase = createPbrTexture(256, 256, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#445063');
-    grad.addColorStop(0.5, '#384355');
-    grad.addColorStop(1, '#28313f');
+    grad.addColorStop(0.0, '#627084');
+    grad.addColorStop(0.55, '#536073');
+    grad.addColorStop(0.84, '#434f60');
+    grad.addColorStop(1.0, '#2e3745'); // Damp lower splash strip near wet road
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Pixelated GoldSrc concrete/alloy dither grain
-    for (let i = 0; i < 1100; i++) {
+    // Concrete grain & weathered speckles
+    for (let i = 0; i < 3200; i++) {
       const x = Math.floor(rng() * w);
       const y = Math.floor(rng() * h);
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(200,225,255,0.09)' : 'rgba(10,14,22,0.16)';
+      const light = rng() > 0.5;
+      ctx.fillStyle = light ? 'rgba(215,230,248,0.08)' : 'rgba(18,24,34,0.12)';
       ctx.fillRect(x, y, 2, 2);
+      whCtx.fillStyle = light ? 'rgba(175,175,175,0.22)' : 'rgba(90,90,90,0.24)';
+      whCtx.fillRect(x, y, 2, 2);
     }
 
-    // Architectural modular panel seams (64x64 WAD brush look)
-    ctx.strokeStyle = '#1a202b';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, w - 2, h - 2);
-    ctx.beginPath();
-    ctx.moveTo(0, 64); ctx.lineTo(w, 64);
-    ctx.moveTo(64, 0); ctx.lineTo(64, 64);
-    ctx.moveTo(32, 64); ctx.lineTo(32, h);
-    ctx.moveTo(96, 64); ctx.lineTo(96, h);
-    ctx.stroke();
+    // Vertical rain-water runoff streaks (glossy low roughness!)
+    for (let s = 0; s < 26; s++) {
+      const sx = Math.floor(rng() * w);
+      const sw = 2 + Math.floor(rng() * 5);
+      const sh = 65 + Math.floor(rng() * 185);
+      const sy = Math.floor(rng() * (h - sh * 0.4));
+      ctx.fillStyle = 'rgba(22, 28, 38, 0.14)';
+      ctx.fillRect(sx, sy, sw, sh);
+      wrCtx.fillStyle = 'rgba(55, 55, 55, 0.65)';
+      wrCtx.fillRect(sx, sy, sw, sh);
+    }
 
-    // GoldSrc highlight bevels
-    ctx.fillStyle = 'rgba(165, 210, 255, 0.16)';
-    ctx.fillRect(2, 2, w - 4, 2);
-    ctx.fillRect(2, 66, w - 4, 2);
+    // Modular architectural panel bevel seams
+    ctx.strokeStyle = '#252d3a';
+    ctx.lineWidth = 3;
+    whCtx.strokeStyle = '#242424';
+    whCtx.lineWidth = 4;
+    for (const targetCtx of [ctx, whCtx]) {
+      targetCtx.strokeRect(2, 2, w - 4, h - 4);
+      targetCtx.beginPath();
+      targetCtx.moveTo(0, 128); targetCtx.lineTo(w, 128);
+      targetCtx.moveTo(128, 0); targetCtx.lineTo(128, 128);
+      targetCtx.moveTo(64, 128); targetCtx.lineTo(64, h);
+      targetCtx.moveTo(192, 128); targetCtx.lineTo(192, h);
+      targetCtx.stroke();
+    }
 
-    // Glowing cyan/magenta micro-conduit strip along lower baseboard
-    ctx.fillStyle = '#131922';
-    ctx.fillRect(0, h - 16, w, 16);
-    ctx.fillStyle = '#00e5ff';
-    ctx.fillRect(0, h - 13, w, 2);
+    // Subtle recessed tie-rod bolt holes
+    for (const bx of [18, 110, 146, 238]) {
+      for (const by of [20, 108, 148, 224]) {
+        ctx.fillStyle = '#1e2633';
+        ctx.fillRect(bx, by, 5, 5);
+        whCtx.fillStyle = '#1a1a1a';
+        whCtx.fillRect(bx, by, 5, 5);
+      }
+    }
+
+    // Lower baseboard damp splash strip & sleek cyber micro-conduit
+    ctx.fillStyle = '#1e2633';
+    ctx.fillRect(0, h - 24, w, 24);
+    wrCtx.fillStyle = '#484848';
+    wrCtx.fillRect(0, h - 44, w, 44);
+    ctx.fillStyle = '#00d8f0';
+    ctx.fillRect(0, h - 19, w, 2);
     ctx.fillStyle = '#ff2a85';
-    for (let x = 8; x < w; x += 32) {
-      ctx.fillRect(x, h - 9, 12, 3);
+    for (let x = 14; x < w; x += 64) {
+      ctx.fillRect(x, h - 12, 22, 4);
     }
   });
+  const wallNormalMap = createNormalMapFromHeightCanvas(wallHeightCanvas, 2.5, 1, 1);
+  const wallRoughnessMap = new THREE.CanvasTexture(wallRoughCanvas);
+  wallRoughnessMap.wrapS = THREE.RepeatWrapping;
+  wallRoughnessMap.wrapT = THREE.RepeatWrapping;
+  wallRoughnessMap.colorSpace = THREE.NoColorSpace;
 
-  // 2. Wild Graphic Wall Variant (Futuristic panel pre-splashed with crazy geometric wave graphics!)
-  const wallGraphic = createWadTexture(256, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#2d3646';
+  // 2. Graphic Architectural Wall Variant (Daylight Concrete Panel + Cyber-Geometric Accent)
+  const wallGraphic = createPbrTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#485568';
     ctx.fillRect(0, 0, w, h);
 
-    // Diagonal cyber-hazard & synthwave shards
-    const palette = ['#00f0ff', '#ff1e8a', '#b8ff00', '#ff8800', '#7b2cff'];
-    for (let i = 0; i < 22; i++) {
+    const palette = ['rgba(0,210,245,0.44)', 'rgba(255,46,138,0.42)', 'rgba(184,255,0,0.32)', 'rgba(255,152,44,0.42)', 'rgba(130,68,255,0.38)'];
+    for (let i = 0; i < 18; i++) {
       ctx.fillStyle = palette[i % palette.length];
       ctx.beginPath();
       const x0 = Math.floor(rng() * w);
       const y0 = Math.floor(rng() * h);
       ctx.moveTo(x0, y0);
-      ctx.lineTo(x0 + Math.floor((rng() - 0.3) * 95), y0 + Math.floor((rng() - 0.5) * 70));
-      ctx.lineTo(x0 + Math.floor((rng() - 0.5) * 70), y0 + Math.floor((rng() - 0.2) * 95));
+      ctx.lineTo(x0 + Math.floor((rng() - 0.3) * 110), y0 + Math.floor((rng() - 0.5) * 90));
+      ctx.lineTo(x0 + Math.floor((rng() - 0.5) * 90), y0 + Math.floor((rng() - 0.2) * 110));
       ctx.closePath();
       ctx.fill();
     }
 
-    // Bold black GoldSrc comic/graffiti outlines & halftone grid
-    ctx.strokeStyle = '#0e121a';
+    ctx.strokeStyle = 'rgba(22, 28, 38, 0.58)';
     ctx.lineWidth = 3;
-    for (let x = -64; x < w + 64; x += 32) {
+    for (let x = -96; x < w + 96; x += 42) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
-      ctx.lineTo(x + 42, h);
+      ctx.lineTo(x + 56, h);
       ctx.stroke();
     }
 
-    // Halftone pixel dots
-    ctx.fillStyle = 'rgba(12, 16, 24, 0.42)';
-    for (let y = 6; y < h; y += 12) {
-      for (let x = 6; x < w; x += 12) {
-        ctx.fillRect(x, y, 3, 3);
-      }
-    }
+    // Rain darkening near ground
+    const dampGrad = ctx.createLinearGradient(0, h * 0.65, 0, h);
+    dampGrad.addColorStop(0, 'rgba(18, 24, 34, 0)');
+    dampGrad.addColorStop(1, 'rgba(16, 22, 32, 0.42)');
+    ctx.fillStyle = dampGrad;
+    ctx.fillRect(0, h * 0.65, w, h * 0.35);
 
-    // Framing steel ribs top & bottom
-    ctx.fillStyle = '#1b222e';
-    ctx.fillRect(0, 0, w, 10);
-    ctx.fillRect(0, h - 12, w, 12);
-    ctx.fillStyle = '#00f0ff';
-    ctx.fillRect(0, 9, w, 2);
-    ctx.fillStyle = '#ff1e8a';
-    ctx.fillRect(0, h - 13, w, 2);
+    // Framing steel ribs
+    ctx.fillStyle = '#252f3e';
+    ctx.fillRect(0, 0, w, 14);
+    ctx.fillRect(0, h - 18, w, 18);
+    ctx.fillStyle = '#00e8ff';
+    ctx.fillRect(0, 13, w, 2);
+    ctx.fillStyle = '#ff2a85';
+    ctx.fillRect(0, h - 19, w, 2);
   });
 
-  // 3. Panoramic Armored Glass Curtain-Wall Texture (Translucent CS 1.2 Sky-Glass with Titanium Mullions)
-  const panoramicGlassTex = createWadTexture(128, 128, (ctx, w, h) => {
+  // 3. Single-Sheet Panoramic Architectural Glass Texture (Clean Tinted Rain-Streaked Glass + Subtle Edge Seal)
+  const panoramicGlassTex = createPbrTexture(256, 256, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
-    // Translucent cyan-azure futuristic architectural glass tint
     const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, 'rgba(65, 195, 245, 0.42)');
-    g.addColorStop(0.5, 'rgba(24, 118, 178, 0.30)');
-    g.addColorStop(1, 'rgba(90, 225, 255, 0.46)');
+    g.addColorStop(0, 'rgba(138, 206, 236, 0.92)');
+    g.addColorStop(0.48, 'rgba(92, 162, 204, 0.88)');
+    g.addColorStop(1, 'rgba(148, 218, 244, 0.94)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
-    // Classic GoldSrc diagonal pixel reflection streaks
-    ctx.fillStyle = 'rgba(220, 250, 255, 0.34)';
+    // Subtle rain streaks sliding down architectural glass
+    ctx.fillStyle = 'rgba(235, 250, 255, 0.24)';
+    for (let i = 0; i < 34; i++) {
+      const rx = Math.floor(rng() * (w - 16)) + 8;
+      const ry = Math.floor(rng() * (h - 44)) + 8;
+      const rl = 20 + Math.floor(rng() * 54);
+      ctx.fillRect(rx, ry, 1.5, rl);
+    }
+
+    // Soft diagonal specular reflection band
+    ctx.fillStyle = 'rgba(235, 250, 255, 0.22)';
     ctx.beginPath();
-    ctx.moveTo(14, 0); ctx.lineTo(34, 0); ctx.lineTo(0, 34); ctx.lineTo(0, 14);
+    ctx.moveTo(28, 0); ctx.lineTo(62, 0); ctx.lineTo(0, 62); ctx.lineTo(0, 28);
     ctx.closePath();
     ctx.fill();
 
-    ctx.beginPath();
-    ctx.moveTo(76, 0); ctx.lineTo(90, 0); ctx.lineTo(0, 90); ctx.lineTo(0, 76);
-    ctx.closePath();
-    ctx.fill();
+    // Subtle 4px edge gasket seal (real 3D mullions separate each independent single-sheet pane)
+    ctx.fillStyle = 'rgba(28, 38, 52, 0.65)';
+    ctx.fillRect(0, 0, w, 4);
+    ctx.fillRect(0, h - 4, w, 4);
+    ctx.fillRect(0, 0, 4, h);
+    ctx.fillRect(w - 4, 0, 4, h);
+  });
 
-    ctx.fillStyle = 'rgba(255, 110, 210, 0.16)';
-    ctx.beginPath();
-    ctx.moveTo(w, 38); ctx.lineTo(w, 56); ctx.lineTo(56, h); ctx.lineTo(38, h);
-    ctx.closePath();
-    ctx.fill();
+  // 4. Elevated Wet Tech-Deck / Concrete Platform Slab (Overcast Daylight PBR + Normal + Roughness)
+  const deckHeightCanvas = document.createElement('canvas');
+  deckHeightCanvas.width = 256;
+  deckHeightCanvas.height = 256;
+  const dhCtx = deckHeightCanvas.getContext('2d');
+  dhCtx.fillStyle = '#848484';
+  dhCtx.fillRect(0, 0, 256, 256);
 
-    // Titanium panoramic window mullions & structural corner brackets
-    ctx.fillStyle = 'rgba(18, 25, 36, 0.94)';
-    ctx.fillRect(0, 0, w, 6);
-    ctx.fillRect(0, h - 6, w, 6);
-    ctx.fillRect(0, 0, 6, h);
-    ctx.fillRect(w - 6, 0, 6, h);
-    // Thin inner transom bar
-    ctx.fillStyle = 'rgba(28, 42, 58, 0.78)';
-    ctx.fillRect(0, h - 34, w, 3);
-    // Glowing cyan edge seal
-    ctx.fillStyle = 'rgba(0, 240, 255, 0.65)';
-    ctx.fillRect(6, 6, w - 12, 1);
-    ctx.fillRect(6, h - 7, w - 12, 1);
-  }, 1, 1, true);
+  const deckRoughCanvas = document.createElement('canvas');
+  deckRoughCanvas.width = 256;
+  deckRoughCanvas.height = 256;
+  const drCtx = deckRoughCanvas.getContext('2d');
+  drCtx.fillStyle = '#707070'; // Rain-wet concrete deck
+  drCtx.fillRect(0, 0, 256, 256);
 
-  // 4. Futuristic Plaza Floor Tile (Crisp GoldSrc WAD Slate/Alloy Hex & Grid Pavers)
-  const cyberFloor = createWadTexture(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#525c6c';
+  const deckTile = createPbrTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#4c5768';
     ctx.fillRect(0, 0, w, h);
 
-    const step = 32;
-    for (let r = 0; r < 4; r++) {
-      for (let c = 0; c < 4; c++) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? '#586375' : '#4b5565';
-        ctx.fillRect(c * step + 1, r * step + 1, step - 2, step - 2);
-        // Bevel highlight
-        ctx.fillStyle = 'rgba(220,235,255,0.12)';
-        ctx.fillRect(c * step + 1, r * step + 1, step - 2, 1);
-        ctx.fillRect(c * step + 1, r * step + 1, 1, step - 2);
+    for (let i = 0; i < 2400; i++) {
+      const x = Math.floor(rng() * w);
+      const y = Math.floor(rng() * h);
+      const bright = rng() > 0.5;
+      ctx.fillStyle = bright ? 'rgba(175, 200, 230, 0.08)' : 'rgba(8, 12, 18, 0.16)';
+      ctx.fillRect(x, y, 2, 2);
+      dhCtx.fillStyle = bright ? 'rgba(165,165,165,0.22)' : 'rgba(95,95,95,0.22)';
+      dhCtx.fillRect(x, y, 2, 2);
+    }
+
+    // Wet puddles on elevated concrete deck
+    for (let p = 0; p < 5; p++) {
+      const px = rng() * w;
+      const py = rng() * h;
+      const pr = 26 + rng() * 44;
+      const rg = drCtx.createRadialGradient(px, py, 2, px, py, pr);
+      rg.addColorStop(0, 'rgba(26, 26, 26, 0.92)');
+      rg.addColorStop(1, 'rgba(112, 112, 112, 0)');
+      drCtx.fillStyle = rg;
+      drCtx.beginPath(); drCtx.arc(px, py, pr, 0, Math.PI * 2); drCtx.fill();
+
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.25)';
+      ctx.beginPath(); ctx.arc(px, py, pr * 0.85, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Recessed expansion joints & hairline cracks
+    ctx.strokeStyle = '#141922';
+    ctx.lineWidth = 4;
+    dhCtx.strokeStyle = '#1c1c1c';
+    dhCtx.lineWidth = 5;
+    for (const targetCtx of [ctx, dhCtx]) {
+      targetCtx.strokeRect(2, 2, w - 4, h - 4);
+      targetCtx.beginPath();
+      targetCtx.moveTo(128, 0); targetCtx.lineTo(128, h);
+      targetCtx.moveTo(0, 128); targetCtx.lineTo(w, 128);
+      targetCtx.stroke();
+    }
+
+    // Hairline concrete surface cracks
+    ctx.strokeStyle = 'rgba(9, 12, 18, 0.78)';
+    ctx.lineWidth = 1.6;
+    dhCtx.strokeStyle = 'rgba(22, 22, 22, 0.85)';
+    dhCtx.lineWidth = 2.0;
+    for (let c = 0; c < 4; c++) {
+      let cx = rng() * w;
+      let cy = rng() * h;
+      let a = rng() * Math.PI * 2;
+      for (const targetCtx of [ctx, dhCtx]) {
+        targetCtx.beginPath();
+        targetCtx.moveTo(cx, cy);
+        let tx = cx;
+        let ty = cy;
+        let ta = a;
+        for (let s = 0; s < 6; s++) {
+          ta += (s % 2 === 0 ? 0.35 : -0.4);
+          tx += Math.cos(ta) * 14;
+          ty += Math.sin(ta) * 14;
+          targetCtx.lineTo(tx, ty);
+        }
+        targetCtx.stroke();
       }
     }
 
-    // Dithered GoldSrc grit speckles
-    for (let i = 0; i < 900; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(15,20,28,0.13)';
-      ctx.fillRect(Math.floor(rng() * w), Math.floor(rng() * h), 2, 2);
+    // Subtle anti-slip tread & worn amber tactical edge stripe
+    ctx.fillStyle = 'rgba(165, 196, 232, 0.11)';
+    for (let y = 12; y < h; y += 24) {
+      for (let x = 12; x < w; x += 24) {
+        ctx.fillRect(x, y, 6, 2);
+        ctx.fillRect(x + 8, y + 8, 2, 6);
+      }
     }
-
-    // Subtle recessed expansion joints
-    ctx.strokeStyle = '#29303c';
-    ctx.lineWidth = 2;
-    for (let i = 0; i <= 4; i++) {
-      ctx.beginPath();
-      ctx.moveTo(i * step, 0); ctx.lineTo(i * step, h);
-      ctx.moveTo(0, i * step); ctx.lineTo(w, i * step);
-      ctx.stroke();
+    ctx.fillStyle = 'rgba(228, 168, 32, 0.76)';
+    for (let x = 4; x < w; x += 28) {
+      ctx.fillRect(x, 6, 14, 4);
     }
-  }, 24, 24);
+  });
+  const deckNormalMap = createNormalMapFromHeightCanvas(deckHeightCanvas, 2.4, 1, 1);
+  const deckRoughnessMap = new THREE.CanvasTexture(deckRoughCanvas);
+  deckRoughnessMap.wrapS = THREE.RepeatWrapping;
+  deckRoughnessMap.wrapT = THREE.RepeatWrapping;
+  deckRoughnessMap.colorSpace = THREE.NoColorSpace;
 
-  // 5. Elevated Catwalk / Bombsite Tech Deck Tile
-  const deckTile = createWadTexture(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#3d4859';
+  // 5. PBR Corrugated Steel Shipping Container (Logical maritime blue steel with ribs, corner castings & grime!)
+  const containerHeightCanvas = document.createElement('canvas');
+  containerHeightCanvas.width = 256;
+  containerHeightCanvas.height = 256;
+  const chCtx = containerHeightCanvas.getContext('2d');
+  chCtx.fillStyle = '#808080';
+  chCtx.fillRect(0, 0, 256, 256);
+
+  const containerTex = createPbrTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#1b4776';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#202733';
+
+    // Deep vertical corrugated steel ribs (classic ISO cargo container!)
+    for (let x = 16; x < w - 16; x += 16) {
+      const ribGrad = ctx.createLinearGradient(x, 0, x + 16, 0);
+      ribGrad.addColorStop(0.0, '#102d4c');
+      ribGrad.addColorStop(0.22, '#245d98');
+      ribGrad.addColorStop(0.55, '#2b6aad');
+      ribGrad.addColorStop(0.85, '#133559');
+      ribGrad.addColorStop(1.0, '#0d233b');
+      ctx.fillStyle = ribGrad;
+      ctx.fillRect(x, 18, 16, h - 36);
+
+      const hGrad = chCtx.createLinearGradient(x, 0, x + 16, 0);
+      hGrad.addColorStop(0.0, '#2a2a2a');
+      hGrad.addColorStop(0.35, '#e2e2e2');
+      hGrad.addColorStop(0.70, '#d8d8d8');
+      hGrad.addColorStop(1.0, '#242424');
+      chCtx.fillStyle = hGrad;
+      chCtx.fillRect(x, 18, 16, h - 36);
+    }
+
+    // Top & Bottom structural steel I-beams + corner castings
+    ctx.fillStyle = '#143354';
+    ctx.fillRect(0, 0, w, 18);
+    ctx.fillRect(0, h - 22, w, 22);
+    ctx.fillRect(0, 0, 16, h);
+    ctx.fillRect(w - 16, 0, 16, h);
+    ctx.strokeStyle = '#0a1929';
     ctx.lineWidth = 3;
     ctx.strokeRect(2, 2, w - 4, h - 4);
-    ctx.beginPath();
-    ctx.moveTo(64, 0); ctx.lineTo(64, h);
-    ctx.moveTo(0, 64); ctx.lineTo(w, 64);
-    ctx.stroke();
 
-    // Anti-slip GoldSrc diamond tread pixels
-    ctx.fillStyle = 'rgba(180, 215, 250, 0.16)';
-    for (let y = 8; y < h; y += 16) {
-      for (let x = 8; x < w; x += 16) {
-        ctx.fillRect(x, y, 4, 2);
-        ctx.fillRect(x + 6, y + 6, 2, 4);
-      }
-    }
-    // Warning yellow/amber edge stripe
-    ctx.fillStyle = '#eab308';
-    for (let x = 0; x < w; x += 16) {
-      ctx.fillRect(x, 4, 8, 3);
-    }
-  }, 4, 4);
+    // Subtle rain grime & rust weathering near bottom rail (grounds container visually to wet asphalt!)
+    const grimeGrad = ctx.createLinearGradient(0, h - 54, 0, h);
+    grimeGrad.addColorStop(0, 'rgba(38, 22, 14, 0)');
+    grimeGrad.addColorStop(1, 'rgba(26, 18, 14, 0.62)');
+    ctx.fillStyle = grimeGrad;
+    ctx.fillRect(0, h - 54, w, 54);
 
-  // 6. Authentic CS 1.2 GoldSrc Wooden WAD Crate (128x128 crisp pixel art!)
-  const woodCrate = createWadTexture(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#b48246';
+    // Crisp industrial cargo stencil
+    ctx.fillStyle = 'rgba(235, 244, 255, 0.82)';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText('D2-CARGO // 40FT', 28, 56);
+    ctx.fillStyle = '#f0a828';
+    ctx.fillRect(28, 66, 74, 5);
+  });
+  const containerNormalMap = createNormalMapFromHeightCanvas(containerHeightCanvas, 3.6, 1, 1);
+
+  // 6. PBR Wooden Tactical Supply Crate (256x256 + Normal)
+  const crateHeightCanvas = document.createElement('canvas');
+  crateHeightCanvas.width = 256;
+  crateHeightCanvas.height = 256;
+  const crhCtx = crateHeightCanvas.getContext('2d');
+  crhCtx.fillStyle = '#888888';
+  crhCtx.fillRect(0, 0, 256, 256);
+
+  const woodCrate = createPbrTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#996c3a';
     ctx.fillRect(0, 0, w, h);
 
-    // Horizontal wood planks + pixel grain
     for (let y = 0; y < h; y += 2) {
-      if (rng() > 0.55) {
-        ctx.fillStyle = rng() > 0.5 ? 'rgba(255,220,165,0.12)' : 'rgba(85,50,18,0.16)';
-        ctx.fillRect(0, y, w, 1);
+      if (rng() > 0.45) {
+        ctx.fillStyle = rng() > 0.5 ? 'rgba(235,195,140,0.12)' : 'rgba(55,32,12,0.18)';
+        ctx.fillRect(0, y, w, 2);
       }
     }
-    ctx.fillStyle = '#5c3a16';
+    ctx.fillStyle = '#472c12';
+    crhCtx.fillStyle = '#242424';
     for (let i = 1; i < 5; i++) {
-      ctx.fillRect(14, i * 25, w - 28, 2);
+      ctx.fillRect(26, i * 50, w - 52, 4);
+      crhCtx.fillRect(26, i * 50, w - 52, 5);
     }
 
-    // Iconic Half-Life / CS 1.2 diagonal cross brace & thick bevelled outer frame
-    ctx.strokeStyle = '#8b5d2b';
-    ctx.lineWidth = 14;
-    ctx.strokeRect(7, 7, w - 14, h - 14);
+    // Thick bevelled frame & diagonal cross brace
+    ctx.strokeStyle = '#754d23';
+    ctx.lineWidth = 26;
+    ctx.strokeRect(13, 13, w - 26, h - 26);
+    crhCtx.strokeStyle = '#d4d4d4';
+    crhCtx.lineWidth = 26;
+    crhCtx.strokeRect(13, 13, w - 26, h - 26);
+
     ctx.beginPath();
-    ctx.moveTo(12, 12);
-    ctx.lineTo(w - 12, h - 12);
+    ctx.moveTo(22, 22); ctx.lineTo(w - 22, h - 22);
     ctx.stroke();
+    crhCtx.beginPath();
+    crhCtx.moveTo(22, 22); crhCtx.lineTo(w - 22, h - 22);
+    crhCtx.stroke();
 
-    // Dark pixel outline around frame (classic WAD look)
-    ctx.strokeStyle = '#3d240d';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, w - 2, h - 2);
-    ctx.strokeRect(14, 14, w - 28, h - 28);
+    ctx.strokeStyle = '#2b1808';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+    ctx.strokeRect(26, 26, w - 52, h - 52);
 
-    // Corner metal brackets + stencil
-    ctx.fillStyle = '#2d3136';
-    for (const [cx, cy] of [[2, 2], [w - 14, 2], [2, h - 14], [w - 14, h - 14]]) {
-      ctx.fillRect(cx, cy, 12, 12);
-      ctx.fillStyle = '#9aa3ad';
-      ctx.fillRect(cx + 4, cy + 4, 3, 3);
-      ctx.fillStyle = '#2d3136';
+    // Wet bottom darkening
+    const wetBase = ctx.createLinearGradient(0, h - 42, 0, h);
+    wetBase.addColorStop(0, 'rgba(18, 12, 8, 0)');
+    wetBase.addColorStop(1, 'rgba(16, 11, 8, 0.45)');
+    ctx.fillStyle = wetBase;
+    ctx.fillRect(0, h - 42, w, 42);
+
+    // Corner steel brackets
+    for (const [cx, cy] of [[4, 4], [w - 28, 4], [4, h - 28], [w - 28, h - 28]]) {
+      ctx.fillStyle = '#262b32';
+      ctx.fillRect(cx, cy, 24, 24);
+      ctx.fillStyle = '#8b96a4';
+      ctx.fillRect(cx + 8, cy + 8, 6, 6);
     }
-    ctx.fillStyle = 'rgba(35, 18, 6, 0.78)';
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('CS1.2-WAD', 20, h - 20);
+    ctx.fillStyle = 'rgba(28, 14, 4, 0.80)';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText('CS1.2-WAD', 40, h - 38);
   });
+  const woodCrateNormal = createNormalMapFromHeightCanvas(crateHeightCanvas, 2.8, 1, 1);
 
-  // 7. Classic CS 1.2 Olive Military WAD Crate (Bombsite A/B & Xbox)
-  const metalCrate = createWadTexture(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#4c5c43';
+  // 7. PBR Olive Military Supply Crate (Bombsite A/B & Xbox)
+  const metalCrateHeight = document.createElement('canvas');
+  metalCrateHeight.width = 256;
+  metalCrateHeight.height = 256;
+  const mchCtx = metalCrateHeight.getContext('2d');
+  mchCtx.fillStyle = '#808080';
+  mchCtx.fillRect(0, 0, 256, 256);
+
+  const metalCrate = createPbrTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#3f4f38';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#394632';
-    for (let y = 18; y < h - 18; y += 14) {
-      ctx.fillRect(16, y, w - 32, 7);
+    ctx.fillStyle = '#2d3a28';
+    mchCtx.fillStyle = '#c8c8c8';
+    for (let y = 34; y < h - 34; y += 26) {
+      ctx.fillRect(30, y, w - 60, 12);
+      mchCtx.fillRect(30, y, w - 60, 12);
     }
-    ctx.strokeStyle = '#2b3625';
-    ctx.lineWidth = 12;
-    ctx.strokeRect(6, 6, w - 12, h - 12);
-    ctx.strokeStyle = '#192015';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, w - 2, h - 2);
-    // Classic yellow hazard stencil bar
-    ctx.fillStyle = '#e5b83b';
-    ctx.fillRect(18, 18, 36, 9);
-    ctx.fillStyle = '#1c2218';
-    ctx.font = 'bold 10px monospace';
-    ctx.fillText('C4-HZ', 20, 26);
-  });
+    ctx.strokeStyle = '#222c1d';
+    ctx.lineWidth = 22;
+    ctx.strokeRect(11, 11, w - 22, h - 22);
+    mchCtx.strokeStyle = '#e0e0e0';
+    mchCtx.lineWidth = 22;
+    mchCtx.strokeRect(11, 11, w - 22, h - 22);
 
-  // 8. Futuristic Neo-Brutalist Titanium Blast Door WAD Panel (Crisp CS 1.2 GoldSrc Pixel Art)
-  const dustDoor = createWadTexture(128, 128, (ctx, w, h) => {
+    ctx.strokeStyle = '#141a11';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+    ctx.fillStyle = '#dfa82c';
+    ctx.fillRect(36, 36, 72, 18);
+    ctx.fillStyle = '#171c14';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText('C4-HZ', 44, 51);
+  });
+  const metalCrateNormal = createNormalMapFromHeightCanvas(metalCrateHeight, 2.8, 1, 1);
+
+  // 8. PBR Futuristic Titanium Blast Door Panel
+  const dustDoor = createPbrTexture(256, 256, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, '#4f5b6e');
-    grad.addColorStop(0.5, '#3e4859');
-    grad.addColorStop(1, '#2f3746');
+    grad.addColorStop(0, '#445063');
+    grad.addColorStop(0.5, '#333d4e');
+    grad.addColorStop(1, '#252d3b');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Pixelated GoldSrc titanium dither grain
-    for (let i = 0; i < 650; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(205,230,255,0.08)' : 'rgba(10,14,22,0.16)';
-      ctx.fillRect(Math.floor(rng() * w), Math.floor(rng() * h), 2, 1);
+    for (let i = 0; i < 1400; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(195,220,255,0.06)' : 'rgba(8,12,20,0.14)';
+      ctx.fillRect(Math.floor(rng() * w), Math.floor(rng() * h), 3, 2);
     }
 
-    // Recessed upper & lower armored tactical bays
-    ctx.fillStyle = '#343e4d';
-    ctx.fillRect(10, 10, w - 20, 46);
-    ctx.fillRect(10, 72, w - 20, 46);
+    ctx.fillStyle = '#2a3342';
+    ctx.fillRect(20, 20, w - 40, 92);
+    ctx.fillRect(20, 144, w - 40, 92);
+    ctx.strokeStyle = '#121822';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(20, 20, w - 40, 92);
+    ctx.strokeRect(20, 144, w - 40, 92);
 
-    ctx.strokeStyle = '#181e28';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(10, 10, w - 20, 46);
-    ctx.strokeRect(10, 72, w - 20, 46);
+    ctx.strokeStyle = 'rgba(175, 215, 255, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(24, 24, w - 48, 84);
+    ctx.strokeRect(24, 148, w - 48, 84);
 
-    // Crisp GoldSrc WAD bevel highlights
-    ctx.strokeStyle = 'rgba(185, 225, 255, 0.26)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(12, 12, w - 24, 42);
-    ctx.strokeRect(12, 74, w - 24, 42);
+    ctx.fillStyle = '#171d28';
+    ctx.fillRect(8, 120, w - 16, 16);
+    ctx.fillStyle = 'rgba(0, 240, 255, 0.55)';
+    ctx.fillRect(16, 126, w - 32, 4);
 
-    // Central horizontal reinforcement rib + cyber micro-conduit
-    ctx.fillStyle = '#1e2531';
-    ctx.fillRect(4, 60, w - 8, 8);
-    ctx.fillStyle = 'rgba(0, 240, 255, 0.45)';
-    ctx.fillRect(8, 63, w - 16, 2);
-
-    // Pixel hex bolts at armor bay corners
-    ctx.fillStyle = '#9aa8ba';
-    for (const bx of [16, w - 19]) {
-      for (const by of [16, 48, 78, 110]) {
-        ctx.fillRect(bx, by, 3, 3);
+    ctx.fillStyle = '#92a2b6';
+    for (const bx of [32, w - 38]) {
+      for (const by of [32, 96, 156, 220]) {
+        ctx.fillRect(bx, by, 6, 6);
       }
     }
-
-    ctx.strokeStyle = '#141922';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(1, 1, w - 2, h - 2);
+    ctx.strokeStyle = '#0e131b';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
   });
 
-  // 8b. Matte Dark Titanium Portal Frame WAD Texture
-  const doorFrameTex = createWadTexture(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#29313e';
+  // 8b. Matte Dark Titanium Portal Frame
+  const doorFrameTex = createPbrTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#222a36';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#171c25';
-    for (let y = 16; y < h; y += 32) {
-      ctx.fillRect(0, y, w, 3);
-    }
-    ctx.strokeStyle = 'rgba(180, 215, 250, 0.22)';
+    ctx.fillStyle = '#121720';
+    for (let y = 16; y < h; y += 32) ctx.fillRect(0, y, w, 3);
+    ctx.strokeStyle = 'rgba(165, 205, 245, 0.18)';
     ctx.lineWidth = 2;
     ctx.strokeRect(4, 4, w - 8, h - 8);
-    ctx.fillStyle = '#7e8ea3';
+    ctx.fillStyle = '#748499';
     for (let y = 8; y < h; y += 32) {
       ctx.fillRect(8, y, 5, 3);
       ctx.fillRect(w - 13, y, 5, 3);
     }
   });
 
-  // 8c. Translucent Cyber Holographic Scanline & Chevron Energy Curtain WAD Texture
-  const holoCurtainTex = createWadTexture(128, 128, (ctx, w, h) => {
+  // 8c. Translucent Cyber Holographic Curtain
+  const holoCurtainTex = createPbrTexture(128, 128, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
     const g = ctx.createLinearGradient(0, 0, w, 0);
     g.addColorStop(0, 'rgba(0, 240, 255, 0.62)');
@@ -399,14 +566,8 @@ export function createDust2Materials() {
     g.addColorStop(1, 'rgba(0, 240, 255, 0.62)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-
-    // Crisp GoldSrc horizontal scanlines
     ctx.fillStyle = 'rgba(150, 252, 255, 0.34)';
-    for (let y = 0; y < h; y += 4) {
-      ctx.fillRect(0, y, w, 1);
-    }
-
-    // Holographic chevron grid lines
+    for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
     ctx.strokeStyle = 'rgba(0, 245, 255, 0.38)';
     ctx.lineWidth = 1.5;
     for (let y = -h; y < h * 2; y += 20) {
@@ -416,54 +577,169 @@ export function createDust2Materials() {
       ctx.lineTo(w, y);
       ctx.stroke();
     }
-  }, 1, 1, true);
+  });
 
-  // 9. Dark Tunnel Structural Ribbed Concrete
-  const tunnelStone = createWadTexture(128, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#2a3240';
+  // 9. Dark Tunnel Ribbed Concrete PBR
+  const tunnelHeight = document.createElement('canvas');
+  tunnelHeight.width = 256;
+  tunnelHeight.height = 256;
+  const thCtx = tunnelHeight.getContext('2d');
+  thCtx.fillStyle = '#808080';
+  thCtx.fillRect(0, 0, 256, 256);
+
+  const tunnelStone = createPbrTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#3f4b5e';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#1b212b';
-    for (let y = 0; y < h; y += 16) {
-      ctx.fillRect(0, y, w, 3);
+    ctx.fillStyle = '#293342';
+    thCtx.fillStyle = '#262626';
+    for (let y = 0; y < h; y += 32) {
+      ctx.fillRect(0, y, w, 6);
+      thCtx.fillRect(0, y, w, 6);
     }
     ctx.fillStyle = '#00d9ff';
-    ctx.fillRect(0, 62, w, 2);
-    for (let i = 0; i < 600; i++) {
-      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(0, 124, w, 4);
+    for (let i = 0; i < 1600; i++) {
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
       ctx.fillRect(Math.floor(rng() * w), Math.floor(rng() * h), 2, 2);
     }
-  }, 2, 2);
+  });
+  const tunnelNormal = createNormalMapFromHeightCanvas(tunnelHeight, 2.8, 1, 1);
+
+  // HDR Emissive Materials (color > 1.0 + toneMapped:false so UnrealBloomPass generates soft cinematic halos!)
+  const makeHdrNeon = (hex, intensity = 2.4) => {
+    const col = new THREE.Color(hex).multiplyScalar(intensity);
+    return new THREE.MeshBasicMaterial({ color: col, toneMapped: false });
+  };
 
   return {
-    wall: new THREE.MeshLambertMaterial({ map: wallBase }),
-    wallGraphic: new THREE.MeshLambertMaterial({ map: wallGraphic }),
-    trim: new THREE.MeshLambertMaterial({ color: 0x222b38 }),
-    neonCyan: new THREE.MeshBasicMaterial({ color: 0x00f0ff }),
-    neonMagenta: new THREE.MeshBasicMaterial({ color: 0xff1e8a }),
-    neonLime: new THREE.MeshBasicMaterial({ color: 0xb8ff00 }),
-    glass: new THREE.MeshPhongMaterial({
+    asphaltPbr,
+    wall: new THREE.MeshStandardMaterial({
+      map: wallBase,
+      normalMap: wallNormalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: wallRoughnessMap,
+      roughness: 0.82,
+      metalness: 0.14
+    }),
+    wallGraphic: new THREE.MeshStandardMaterial({
+      map: wallGraphic,
+      normalMap: wallNormalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: wallRoughnessMap,
+      roughness: 0.72,
+      metalness: 0.18
+    }),
+    trim: new THREE.MeshStandardMaterial({
+      color: 0x1a2230,
+      roughness: 0.42,
+      metalness: 0.65
+    }),
+    neonCyan: makeHdrNeon(0x00f0ff, 2.3),
+    neonMagenta: makeHdrNeon(0xff208c, 2.4),
+    neonLime: makeHdrNeon(0xb8ff00, 2.0),
+    neonAmber: makeHdrNeon(0xffaa38, 2.5),
+    headlightMat: makeHdrNeon(0xfff1d6, 3.6),
+    taillightMat: makeHdrNeon(0xff2238, 3.1),
+    glass: new THREE.MeshPhysicalMaterial({
       map: panoramicGlassTex,
+      color: new THREE.Color(0xcff4ff),
       transparent: true,
-      opacity: 0.56,
-      shininess: 95,
-      specular: new THREE.Color(0x9beeff),
+      opacity: 0.42,
+      roughness: 0.08,
+      metalness: 0.12,
+      reflectivity: 0.92,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
       side: THREE.DoubleSide,
       depthWrite: false
     }),
-    floor: new THREE.MeshLambertMaterial({ map: cyberFloor }),
-    tile: new THREE.MeshLambertMaterial({ map: deckTile }),
-    crate: new THREE.MeshLambertMaterial({ map: woodCrate }),
-    metalCrate: new THREE.MeshLambertMaterial({ map: metalCrate }),
-    door: new THREE.MeshLambertMaterial({ map: dustDoor }),
-    doorFrame: new THREE.MeshLambertMaterial({ map: doorFrameTex }),
-    doorDarkTrim: new THREE.MeshLambertMaterial({ color: 0x1e2531 }),
+    glassFront: new THREE.MeshPhysicalMaterial({
+      map: panoramicGlassTex,
+      color: new THREE.Color(0xcff4ff),
+      transparent: true,
+      opacity: 0.42,
+      roughness: 0.08,
+      metalness: 0.12,
+      reflectivity: 0.92,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      side: THREE.FrontSide,
+      depthWrite: false
+    }),
+    floor: new THREE.MeshStandardMaterial({
+      map: asphaltPbr.colorMap,
+      normalMap: asphaltPbr.normalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: asphaltPbr.roughnessMap,
+      roughness: 0.95,
+      metalness: 0.12
+    }),
+    tile: new THREE.MeshStandardMaterial({
+      map: deckTile,
+      normalMap: deckNormalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: deckRoughnessMap,
+      roughness: 0.85,
+      metalness: 0.22
+    }),
+    container: new THREE.MeshStandardMaterial({
+      map: containerTex,
+      normalMap: containerNormalMap,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughness: 0.44,
+      metalness: 0.58
+    }),
+    crate: new THREE.MeshStandardMaterial({
+      map: woodCrate,
+      normalMap: woodCrateNormal,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.72,
+      metalness: 0.08
+    }),
+    metalCrate: new THREE.MeshStandardMaterial({
+      map: metalCrate,
+      normalMap: metalCrateNormal,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughness: 0.48,
+      metalness: 0.48
+    }),
+    door: new THREE.MeshStandardMaterial({
+      map: dustDoor,
+      roughness: 0.38,
+      metalness: 0.62
+    }),
+    doorFrame: new THREE.MeshStandardMaterial({
+      map: doorFrameTex,
+      roughness: 0.42,
+      metalness: 0.68
+    }),
+    doorDarkTrim: new THREE.MeshStandardMaterial({
+      color: 0x161d28,
+      roughness: 0.40,
+      metalness: 0.70
+    }),
     holoCurtainTex,
-    tunnel: new THREE.MeshLambertMaterial({ map: tunnelStone }),
-    blueCar: new THREE.MeshLambertMaterial({ color: 0x1e64b4 }),
+    tunnel: new THREE.MeshStandardMaterial({
+      map: tunnelStone,
+      normalMap: tunnelNormal,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.76,
+      metalness: 0.16
+    }),
+    blueCar: new THREE.MeshStandardMaterial({
+      color: 0x1a5496,
+      roughness: 0.22,
+      metalness: 0.72
+    }),
+    carTire: new THREE.MeshStandardMaterial({
+      color: 0x11141a,
+      roughness: 0.86,
+      metalness: 0.08
+    }),
     bombsiteDecal: new THREE.MeshBasicMaterial({
       color: 0xff2a55,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.56,
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: -2
@@ -695,17 +971,29 @@ function createGraffitiMaterials() {
 // =========================================================================
 // BUILD 100% CANONICAL CS 1.2 DE_DUST2 + FUTURISTIC PANORAMIC GLASS WORLD
 // =========================================================================
-export function buildDust2Map(scene) {
+export function buildDust2Map(scene, renderer = null) {
   const mats = createDust2Materials();
   const graf = createGraffitiMaterials();
   const mapGroup = new THREE.Group();
   scene.add(mapGroup);
 
+  if (renderer) {
+    scene.environment = createNightCityEnvironment(renderer);
+    scene.environmentIntensity = 0.85;
+  }
+
   const world = {
     defaultFloorY: -4.5,
+    mapGroup,
     solids: [],
     ramps: [],
     doors: [],
+    glassElements: [],
+    glassById: new Map(),
+    reflectors: [],
+    volumetricMaterials: [],
+    rainSystem: null,
+    placementWarnings: [],
     bombsites: {
       A: { name: 'A', minX: 22, maxX: 40, minZ: -44, maxZ: -28, y: 2.6, center: { x: 30.5, y: 2.6, z: -35.5 } },
       B: { name: 'B', minX: -43, maxX: -25, minZ: -43, maxZ: -27, y: 0.0, center: { x: -34.0, y: 0.0, z: -35.0 } }
@@ -739,75 +1027,595 @@ export function buildDust2Map(scene) {
     radarWalls: []
   };
 
+  // Assigns uniform world-space UVs onto BoxGeometry faces so asphalt cracks, puddles, concrete walls & glass mullions NEVER stretch!
+  function applyWorldSpaceBoxUVs(geo, cx, cy, cz, tileU, tileV = tileU) {
+    const pos = geo.attributes.position;
+    const norm = geo.attributes.normal;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const wx = cx + pos.getX(i);
+      const wy = cy + pos.getY(i);
+      const wz = cz + pos.getZ(i);
+      const nx = Math.abs(norm.getX(i));
+      const ny = Math.abs(norm.getY(i));
+      if (ny > 0.5) {
+        uv.setXY(i, wx / tileU, wz / tileV);
+      } else if (nx > 0.5) {
+        uv.setXY(i, wz / tileU, wy / tileV);
+      } else {
+        uv.setXY(i, wx / tileU, wy / tileV);
+      }
+    }
+    uv.needsUpdate = true;
+  }
+
+  let nextGlassId = 1;
+
   function addBox(minX, maxX, minY, maxY, minZ, maxZ, mat, tag = 'wall', opts = {}) {
     const w = maxX - minX;
     const h = maxY - minY;
     const d = maxZ - minZ;
     if (w <= 0 || h <= 0 || d <= 0) return null;
 
-    let useMat = mat;
-    if ((mat === mats.wall || mat === mats.wallGraphic || mat === mats.glass) && (w > 3.5 || d > 3.5 || h > 3.5)) {
-      useMat = mat.clone();
-      useMat.map = mat.map.clone();
-      useMat.map.needsUpdate = true;
-      const span = Math.max(w, d);
-      const unitW = mat === mats.wallGraphic ? 8.0 : (mat === mats.glass ? 4.2 : 4.0);
-      const unitH = mat === mats.glass ? 3.8 : 4.0;
-      useMat.map.repeat.set(Math.max(1, Math.round(span / unitW)), Math.max(1, Math.round(h / unitH)));
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+
+    // Any glass box automatically becomes clean single-sheet PlaneGeometry pane(s) (ZERO double-layered boxes!)
+    if (mat === mats.glass) {
+      if (tag === 'ceiling' || (h <= w && h <= d && h <= 1.2)) {
+        addGlassSkylightGrid(minX, maxX, cy, minZ, maxZ, tag, opts);
+      } else {
+        const alongX = w >= d;
+        addGlassWallSpan(
+          alongX ? 'z' : 'x',
+          alongX ? cz : cx,
+          alongX ? minX : minZ,
+          alongX ? maxX : maxZ,
+          minY,
+          maxY,
+          tag,
+          {
+            ...opts,
+            halfThick: Math.max(0.09, Math.min(0.45, (alongX ? d : w) * 0.5)),
+            maxPaneSpan: tag === 'glass_rail' ? 5.6 : 6.8,
+            addMullions: tag === 'glass_rail' || Math.max(w, d) > 7.5
+          }
+        );
+      }
+      if (opts.onRadar !== false && tag === 'glass_wall' && h >= 1.8 && minY <= 2.6) {
+        world.radarWalls.push({ minX, maxX, minZ, maxZ });
+      }
+      return null;
     }
 
     const geo = new THREE.BoxGeometry(w, h, d);
+
+    let useMat = mat;
+    if (mat === mats.floor) {
+      // Exact 6.0m world-space tiling matches WetRoadReflector puddle & crack mask 1:1 with zero seams!
+      applyWorldSpaceBoxUVs(geo, cx, cy, cz, 6.0, 6.0);
+    } else if (mat === mats.tile) {
+      applyWorldSpaceBoxUVs(geo, cx, cy, cz, 4.5, 4.5);
+    } else if (mat === mats.wall) {
+      applyWorldSpaceBoxUVs(geo, cx, cy, cz, 4.0, 4.0);
+    } else if (mat === mats.wallGraphic) {
+      applyWorldSpaceBoxUVs(geo, cx, cy, cz, 7.5, 4.2);
+    } else if (mat === mats.tunnel) {
+      applyWorldSpaceBoxUVs(geo, cx, cy, cz, 4.5, 4.0);
+    }
+
     const mesh = new THREE.Mesh(geo, useMat);
-    mesh.position.set((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
-    mesh.castShadow = !opts.noShadow && mat !== mats.glass;
-    mesh.receiveShadow = mat !== mats.glass;
+    mesh.position.set(cx, cy, cz);
+    mesh.castShadow = !opts.noShadow;
+    mesh.receiveShadow = true;
     mapGroup.add(mesh);
 
     if (!opts.visualOnly) {
       world.solids.push({
         minX, maxX, minY, maxY, minZ, maxZ, tag,
+        glassId: null,
         noCollide: Boolean(opts.noCollide),
         noRaycast: Boolean(opts.noRaycast)
       });
     }
 
-    if (opts.onRadar !== false && (tag === 'wall' || tag === 'glass_wall') && h >= 1.8 && minY <= 2.6) {
+    if (opts.onRadar !== false && tag === 'wall' && h >= 1.8 && minY <= 2.6) {
       world.radarWalls.push({ minX, maxX, minZ, maxZ });
     }
     return mesh;
   }
 
-  // Builds a futuristic CS 1.2 panoramic wall: solid tactical concrete/graffiti base + armored panoramic glass upper facade + titanium mullions
-  function addPanoramicWall(minX, maxX, baseY, waistY, topY, minZ, maxZ, opts = {}) {
-    const baseMat = opts.graphicBase ? mats.wallGraphic : mats.wall;
-    if (waistY > baseY) {
-      addBox(minX, maxX, baseY, waistY, minZ, maxZ, baseMat, 'wall', { onRadar: opts.onRadar });
-      // Neon sill accent strip right below the panoramic glass!
-      addBox(minX - 0.03, maxX + 0.03, waistY - 0.10, waistY + 0.04, minZ - 0.03, maxZ + 0.03, opts.neonMat || mats.neonCyan, 'trim', { visualOnly: true, noShadow: true });
-    }
-    // Bulletproof panoramic glass upper section (solid collider so grenades/players stay in-bounds, while 100% see-through!)
-    if (topY > waistY) {
-      addBox(minX, maxX, waistY, topY, minZ, maxZ, mats.glass, 'glass_wall', {
-        onRadar: waistY <= baseY && opts.onRadar !== false,
-        noShadow: true
-      });
-      // Top titanium header beam
-      addBox(minX - 0.05, maxX + 0.05, topY, topY + 0.35, minZ - 0.05, maxZ + 0.05, mats.trim, 'trim', { visualOnly: true });
+  // Creates ONE single-sheet PlaneGeometry glass pane (zero double-layering, independent localized cracks & shatter holes!)
+  function addGlassSheet(axis, planeCoord, uMin, uMax, vMin, vMax, tag, opts = {}) {
+    const spanU = uMax - uMin;
+    const spanV = vMax - vMin;
+    if (spanU <= 0.05 || spanV <= 0.05) return null;
 
-      // Periodic vertical titanium structural mullions along the panoramic glass span
-      const alongX = (maxX - minX) >= (maxZ - minZ);
-      const span = alongX ? (maxX - minX) : (maxZ - minZ);
-      const steps = Math.max(1, Math.floor(span / 7.5));
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        if (alongX) {
-          const mx = minX + t * (maxX - minX);
-          addBox(mx - 0.16, mx + 0.16, baseY, topY + 0.35, minZ - 0.06, maxZ + 0.06, mats.trim, 'trim', { visualOnly: true });
+    const facing = opts.facing || 0; // 0 = DoubleSide single sheet, +1 = FrontSide +axis, -1 = FrontSide -axis
+    const baseMat = facing !== 0 ? mats.glassFront : mats.glass;
+    const geo = new THREE.PlaneGeometry(spanU, spanV);
+    const mesh = new THREE.Mesh(geo, baseMat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = 1;
+
+    const cu = (uMin + uMax) * 0.5;
+    const cv = (vMin + vMax) * 0.5;
+    const halfT = opts.halfThick || 0.09;
+    let bounds;
+
+    if (axis === 'z') {
+      mesh.position.set(cu, cv, planeCoord);
+      if (facing === -1) mesh.rotation.y = Math.PI;
+      bounds = { minX: uMin, maxX: uMax, minY: vMin, maxY: vMax, minZ: planeCoord - halfT, maxZ: planeCoord + halfT };
+    } else if (axis === 'x') {
+      mesh.position.set(planeCoord, cv, cu);
+      mesh.rotation.y = facing === -1 ? -Math.PI * 0.5 : Math.PI * 0.5;
+      bounds = { minX: planeCoord - halfT, maxX: planeCoord + halfT, minY: vMin, maxY: vMax, minZ: uMin, maxZ: uMax };
+    } else {
+      // Horizontal skylight ('y' axis)
+      mesh.position.set(cu, planeCoord, cv);
+      mesh.rotation.x = -Math.PI * 0.5;
+      bounds = { minX: uMin, maxX: uMax, minY: planeCoord - halfT, maxY: planeCoord + halfT, minZ: vMin, maxZ: vMax };
+    }
+
+    mapGroup.add(mesh);
+
+    if (opts.visualOnly) return mesh;
+
+    const glassId = `glass_${nextGlassId++}`;
+    const area = Math.max(0.5, spanU * spanV);
+    const maxHp = tag === 'car_glass' ? 95 : (tag === 'glass_rail' || tag === 'glass_obstacle' ? 120 : Math.min(240, Math.round(95 + area * 3.8)));
+
+    const solid = {
+      ...bounds,
+      tag,
+      glassId,
+      noCollide: Boolean(opts.noCollide),
+      noRaycast: Boolean(opts.noRaycast)
+    };
+    world.solids.push(solid);
+
+    const glassEl = {
+      id: glassId,
+      tag,
+      mesh,
+      solid,
+      baseMat,
+      baseOpacity: baseMat.opacity,
+      axis,
+      planeCoord,
+      uMin,
+      uMax,
+      vMin,
+      vMax,
+      spanU,
+      spanV,
+      facing,
+      bounds,
+      maxHp,
+      totalDamage: 0,
+      impactCount: 0,
+      damageZones: [],
+      holes: [],
+      destroyedArea: 0,
+      fullyDestroyed: false,
+      colorCanvas: null,
+      colorCtx: null,
+      colorTex: null,
+      alphaCanvas: null,
+      alphaCtx: null,
+      alphaTex: null,
+      dynamicMat: null
+    };
+    world.glassElements.push(glassEl);
+    world.glassById.set(glassId, glassEl);
+    return mesh;
+  }
+
+  // Splits any vertical glass span into independent single-sheet panes separated by mullions
+  function addGlassWallSpan(axis, planeCoord, uStart, uEnd, yMin, yMax, tag, opts = {}) {
+    const span = uEnd - uStart;
+    if (span <= 0.05 || yMax <= yMin) return;
+    const maxPaneSpan = opts.maxPaneSpan || 6.8;
+    const bays = Math.max(1, Math.round(span / maxPaneSpan));
+    const bayW = span / bays;
+    const trimInset = opts.trimInset || 0.0;
+
+    for (let i = 0; i < bays; i++) {
+      const b0 = uStart + i * bayW + (i > 0 ? trimInset : 0);
+      const b1 = uStart + (i + 1) * bayW - (i < bays - 1 ? trimInset : 0);
+      addGlassSheet(axis, planeCoord, b0, b1, yMin, yMax, tag, opts);
+      if (opts.addMullions && i > 0) {
+        const mp = uStart + i * bayW;
+        if (axis === 'z') {
+          addBox(mp - 0.08, mp + 0.08, yMin, yMax, planeCoord - 0.10, planeCoord + 0.10, mats.trim, 'trim', { visualOnly: true });
         } else {
-          const mz = minZ + t * (maxZ - minZ);
-          addBox(minX - 0.06, maxX + 0.06, baseY, topY + 0.35, mz - 0.16, mz + 0.16, mats.trim, 'trim', { visualOnly: true });
+          addBox(planeCoord - 0.10, planeCoord + 0.10, yMin, yMax, mp - 0.08, mp + 0.08, mats.trim, 'trim', { visualOnly: true });
         }
       }
+    }
+  }
+
+  // Splits horizontal glass skylights into independent single-sheet panes with thin titanium cross-beams
+  function addGlassSkylightGrid(minX, maxX, yCoord, minZ, maxZ, tag, opts = {}) {
+    const w = maxX - minX;
+    const d = maxZ - minZ;
+    const nx = Math.max(1, Math.round(w / 7.5));
+    const nz = Math.max(1, Math.round(d / 7.5));
+    const dx = w / nx;
+    const dz = d / nz;
+
+    for (let ix = 0; ix < nx; ix++) {
+      for (let iz = 0; iz < nz; iz++) {
+        addGlassSheet('y', yCoord, minX + ix * dx, minX + (ix + 1) * dx, minZ + iz * dz, minZ + (iz + 1) * dz, tag, {
+          ...opts,
+          halfThick: 0.14
+        });
+      }
+    }
+    // Thin overhead titanium cross-beams framing each skylight pane
+    for (let ix = 1; ix < nx; ix++) {
+      const bx = minX + ix * dx;
+      addBox(bx - 0.12, bx + 0.12, yCoord - 0.12, yCoord + 0.12, minZ, maxZ, mats.trim, 'trim', { visualOnly: true });
+    }
+    for (let iz = 1; iz < nz; iz++) {
+      const bz = minZ + iz * dz;
+      addBox(minX, maxX, yCoord - 0.12, yCoord + 0.12, bz - 0.12, bz + 0.12, mats.trim, 'trim', { visualOnly: true });
+    }
+  }
+
+  // Builds a futuristic panoramic wall: solid rain-dampened concrete base + independent single-sheet armored glass panes + titanium mullions
+  function addPanoramicWall(minX, maxX, baseY, waistY, topY, minZ, maxZ, opts = {}) {
+    const baseMat = opts.graphicBase ? mats.wallGraphic : mats.wall;
+    const w = maxX - minX;
+    const d = maxZ - minZ;
+
+    if (waistY > baseY) {
+      addBox(minX, maxX, baseY, waistY, minZ, maxZ, baseMat, 'wall', { onRadar: opts.onRadar });
+      // HDR Neon sill accent strip right below the panoramic glass (glows with Bloom & reflects in wet asphalt!)
+      addBox(minX - 0.03, maxX + 0.03, waistY - 0.10, waistY + 0.04, minZ - 0.03, maxZ + 0.03, opts.neonMat || mats.neonCyan, 'trim', { visualOnly: true, noShadow: true });
+    }
+
+    if (topY > waistY) {
+      const isThickBuilding = w > 2.4 && d > 2.4;
+
+      if (isThickBuilding) {
+        // Thick panoramic building block: opaque top cap + internal player collision core (noRaycast) + 4 outward-facing single-sheet FrontSide glass facades!
+        // Because each facade is FrontSide outward-facing, you NEVER see double-layered back glass through the front facade!
+        addBox(minX - 0.05, maxX + 0.05, topY, topY + 0.35, minZ - 0.05, maxZ + 0.05, mats.trim, 'trim', { visualOnly: true });
+        world.solids.push({
+          minX: minX + 0.16, maxX: maxX - 0.16,
+          minY: waistY, maxY: topY,
+          minZ: minZ + 0.16, maxZ: maxZ - 0.16,
+          tag: 'wall',
+          glassId: null,
+          noCollide: false,
+          noRaycast: true
+        });
+        if (waistY <= baseY && opts.onRadar !== false) {
+          world.radarWalls.push({ minX, maxX, minZ, maxZ });
+        }
+
+        const buildExteriorFacade = (axis, planeCoord, u0, u1, facing) => {
+          const span = u1 - u0;
+          const bays = Math.max(1, Math.round(span / 6.8));
+          const bayW = span / bays;
+          for (let i = 0; i < bays; i++) {
+            const p0 = u0 + i * bayW;
+            const p1 = u0 + (i + 1) * bayW;
+            addGlassSheet(axis, planeCoord, p0, p1, waistY, topY, 'glass_wall', {
+              facing,
+              halfThick: 0.10,
+              noCollide: true
+            });
+          }
+          for (let i = 0; i <= bays; i++) {
+            const mp = u0 + i * bayW;
+            if (axis === 'z') {
+              addBox(mp - 0.16, mp + 0.16, baseY, topY + 0.35, planeCoord - 0.12, planeCoord + 0.12, mats.trim, 'trim', { visualOnly: true });
+            } else {
+              addBox(planeCoord - 0.12, planeCoord + 0.12, baseY, topY + 0.35, mp - 0.16, mp + 0.16, mats.trim, 'trim', { visualOnly: true });
+            }
+          }
+        };
+
+        buildExteriorFacade('z', maxZ, minX, maxX, +1);
+        buildExteriorFacade('z', minZ, minX, maxX, -1);
+        buildExteriorFacade('x', maxX, minZ, maxZ, +1);
+        buildExteriorFacade('x', minX, minZ, maxZ, -1);
+      } else {
+        // Thin panoramic curtain wall: ONE single-sheet DoubleSide glass plane per mullion bay right along the center line!
+        const alongX = w >= d;
+        const axis = alongX ? 'z' : 'x';
+        const planeCoord = alongX ? (minZ + maxZ) * 0.5 : (minX + maxX) * 0.5;
+        const u0 = alongX ? minX : minZ;
+        const u1 = alongX ? maxX : maxZ;
+        const span = u1 - u0;
+        const bays = Math.max(1, Math.round(span / 6.8));
+        const bayW = span / bays;
+        const halfThick = Math.max(0.12, (alongX ? d : w) * 0.5);
+
+        for (let i = 0; i < bays; i++) {
+          const p0 = u0 + i * bayW;
+          const p1 = u0 + (i + 1) * bayW;
+          addGlassSheet(axis, planeCoord, p0, p1, waistY, topY, 'glass_wall', {
+            facing: 0,
+            halfThick
+          });
+        }
+        if (waistY <= baseY && opts.onRadar !== false) {
+          world.radarWalls.push({ minX, maxX, minZ, maxZ });
+        }
+
+        // Top titanium header beam
+        addBox(minX - 0.05, maxX + 0.05, topY, topY + 0.35, minZ - 0.05, maxZ + 0.05, mats.trim, 'trim', { visualOnly: true });
+
+        // Vertical titanium structural mullions framing each independent pane
+        for (let i = 0; i <= bays; i++) {
+          const mp = u0 + i * bayW;
+          if (alongX) {
+            addBox(mp - 0.16, mp + 0.16, baseY, topY + 0.35, minZ - 0.06, maxZ + 0.06, mats.trim, 'trim', { visualOnly: true });
+          } else {
+            addBox(minX - 0.06, maxX + 0.06, baseY, topY + 0.35, mp - 0.16, mp + 0.16, mats.trim, 'trim', { visualOnly: true });
+          }
+        }
+      }
+    }
+  }
+
+  // Builds a grounded tactical armored glass cover barrier with ONE single-sheet PlaneGeometry pane + titanium base channel & side posts!
+  function addGlassCoverObstacle(minX, maxX, floorY, height, minZ, maxZ, neonMat = mats.neonCyan) {
+    const alongX = (maxX - minX) >= (maxZ - minZ);
+    const axis = alongX ? 'z' : 'x';
+    const planeCoord = alongX ? (minZ + maxZ) * 0.5 : (minX + maxX) * 0.5;
+    const halfThick = Math.max(0.11, (alongX ? (maxZ - minZ) : (maxX - minX)) * 0.5);
+
+    // Heavy grounded steel base curb flush on floorY (remains steppable if glass shatters!)
+    addBox(minX - 0.05, maxX + 0.05, floorY, floorY + 0.16, minZ - 0.05, maxZ + 0.05, mats.trim, 'trim', { visualOnly: true });
+    // Single-sheet armored glass panel (interactive, cracks locally & shatters into open holes under real damage!)
+    addGlassSheet(
+      axis,
+      planeCoord,
+      alongX ? minX : minZ,
+      alongX ? maxX : maxZ,
+      floorY + 0.14,
+      floorY + height,
+      'glass_obstacle',
+      { facing: 0, halfThick }
+    );
+    // Top rail & side posts + subtle HDR neon accent bar
+    addBox(minX - 0.04, maxX + 0.04, floorY + height, floorY + height + 0.08, minZ - 0.04, maxZ + 0.04, mats.trim, 'trim', { visualOnly: true });
+    addBox(minX - 0.02, maxX + 0.02, floorY + 0.15, floorY + 0.21, minZ - 0.02, maxZ + 0.02, neonMat, 'trim', { visualOnly: true, noShadow: true });
+    if (alongX) {
+      addBox(minX - 0.08, minX + 0.08, floorY, floorY + height + 0.08, minZ - 0.06, maxZ + 0.06, mats.trim, 'trim', { visualOnly: true });
+      addBox(maxX - 0.08, maxX + 0.08, floorY, floorY + height + 0.08, minZ - 0.06, maxZ + 0.06, mats.trim, 'trim', { visualOnly: true });
+    } else {
+      addBox(minX - 0.06, maxX + 0.06, floorY, floorY + height + 0.08, minZ - 0.08, minZ + 0.08, mats.trim, 'trim', { visualOnly: true });
+      addBox(minX - 0.06, maxX + 0.06, floorY, floorY + height + 0.08, maxZ - 0.08, maxZ + 0.08, mats.trim, 'trim', { visualOnly: true });
+    }
+  }
+
+  // Builds a grounded Cyber-Car with wheels touching y=floorY, metallic chassis, HDR glowing headlights + volumetric beams, taillights & 4 independent single-sheet glass windows!
+  function addCyberCar(minX, maxX, floorY, minZ, maxZ, headlightDirZ = 1) {
+    const w = maxX - minX;
+    const d = maxZ - minZ;
+    const cx = (minX + maxX) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    const bodyBottom = floorY + 0.28;
+    const bodyTop = floorY + 1.18;
+    const cabinTop = floorY + 1.88;
+
+    // Collision undercarriage grounded flush at y = floorY + upper metallic chassis resting on 4 tires
+    addBox(minX + 0.14, maxX - 0.14, floorY, bodyBottom + 0.06, minZ + 0.18, maxZ - 0.18, mats.doorDarkTrim, 'car', { onRadar: false });
+    addBox(minX, maxX, bodyBottom, bodyTop, minZ, maxZ, mats.blueCar, 'car_body');
+
+    // 4 rubber tires flush on floorY
+    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.28, 12);
+    wheelGeo.rotateZ(Math.PI * 0.5);
+    const wheelZ = [minZ + 1.05, maxZ - 1.05];
+    const wheelX = [minX + 0.10, maxX - 0.10];
+    for (const wx of wheelX) {
+      for (const wz of wheelZ) {
+        const tire = new THREE.Mesh(wheelGeo, mats.carTire);
+        tire.position.set(wx, floorY + 0.32, wz);
+        tire.castShadow = true;
+        mapGroup.add(tire);
+      }
+    }
+
+    // 4 independent single-sheet armored glass cabin windows (windshield, rear, left, right) + 4 dark cabin pillars
+    const cabX0 = minX + 0.35;
+    const cabX1 = maxX - 0.35;
+    const cabZ0 = minZ + d * 0.22;
+    const cabZ1 = maxZ - d * 0.22;
+    addGlassSheet('z', cabZ1, cabX0, cabX1, bodyTop, cabinTop, 'car_glass', { facing: 0, halfThick: 0.06, noCollide: true });
+    addGlassSheet('z', cabZ0, cabX0, cabX1, bodyTop, cabinTop, 'car_glass', { facing: 0, halfThick: 0.06, noCollide: true });
+    addGlassSheet('x', cabX1, cabZ0, cabZ1, bodyTop, cabinTop, 'car_glass', { facing: 0, halfThick: 0.06, noCollide: true });
+    addGlassSheet('x', cabX0, cabZ0, cabZ1, bodyTop, cabinTop, 'car_glass', { facing: 0, halfThick: 0.06, noCollide: true });
+    // Player cabin collision volume (noRaycast so bullets hit/shatter individual windows & pass through holes!)
+    world.solids.push({
+      minX: cabX0, maxX: cabX1, minY: bodyTop, maxY: cabinTop, minZ: cabZ0, maxZ: cabZ1,
+      tag: 'car_body', glassId: null, noCollide: false, noRaycast: true
+    });
+    // 4 sleek cabin corner pillars + dark metallic roof cap
+    const pillarPts = [[cabX0, cabZ0], [cabX1, cabZ0], [cabX0, cabZ1], [cabX1, cabZ1]];
+    for (const [px, pz] of pillarPts) {
+      addBox(px - 0.06, px + 0.06, bodyTop, cabinTop, pz - 0.06, pz + 0.06, mats.trim, 'trim', { visualOnly: true });
+    }
+    addBox(minX + 0.32, maxX - 0.32, cabinTop, cabinTop + 0.08, minZ + d * 0.24, maxZ - d * 0.24, mats.trim, 'trim', { visualOnly: true });
+
+    // Glowing HDR Headlights (bloom + volumetric rain cones!) & Red Taillights
+    const frontZ = headlightDirZ > 0 ? maxZ + 0.02 : minZ - 0.02;
+    const rearZ = headlightDirZ > 0 ? minZ - 0.02 : maxZ + 0.02;
+    const hlY = floorY + 0.78;
+    const hlOffsets = [minX + 0.58, maxX - 0.58];
+
+    const beamMat = createVolumetricConeMaterial(0xffedd0, 0.14);
+    world.volumetricMaterials.push(beamMat);
+    const beamGeo = new THREE.ConeGeometry(1.45, 7.2, 16, 1, true);
+
+    for (const hx of hlOffsets) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.18, 0.08), mats.headlightMat);
+      hl.position.set(hx, hlY, frontZ);
+      mapGroup.add(hl);
+
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.08), mats.taillightMat);
+      tl.position.set(hx, hlY + 0.06, rearZ);
+      mapGroup.add(tl);
+
+      // Forward-projecting volumetric headlight cone in the rain!
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.set(hx, hlY - 0.22, frontZ + headlightDirZ * 3.65);
+      beam.rotation.x = headlightDirZ > 0 ? -Math.PI * 0.52 : Math.PI * 0.52;
+      beam.userData.hideInReflection = true;
+      mapGroup.add(beam);
+    }
+
+    // Warm forward PointLight pool from the headlights on the wet asphalt
+    const headLight = new THREE.PointLight(0xffdfb2, 14, 14, 2);
+    headLight.position.set(cx, hlY + 0.15, frontZ + headlightDirZ * 2.2);
+    mapGroup.add(headLight);
+    void w;
+    void cz;
+  }
+
+  // Builds a grounded ISO Corrugated Steel Shipping Container with corner castings & bottom rails flush on floorY!
+  function addShippingContainer(minX, maxX, floorY, height, minZ, maxZ) {
+    // Grounded heavy steel bottom sill frame (ensures zero gap against asphalt!)
+    addBox(minX - 0.03, maxX + 0.03, floorY, floorY + 0.10, minZ - 0.03, maxZ + 0.03, mats.doorDarkTrim, 'trim', { visualOnly: true });
+    // Main corrugated PBR container body
+    addBox(minX, maxX, floorY, floorY + height, minZ, maxZ, mats.container, 'container');
+    // Top roof trim rail
+    addBox(minX - 0.03, maxX + 0.03, floorY + height - 0.08, floorY + height + 0.03, minZ - 0.03, maxZ + 0.03, mats.doorDarkTrim, 'trim', { visualOnly: true });
+  }
+
+  // Builds a glowing HDR Neon Sign ("Вывеска") mounted flush on a wall (blooms + reflects in wet road puddles!)
+  function addNeonSign(x, y, z, w, h, rotY, title, subtitle, mainColor = '#00f0ff', accentColor = '#ff208c') {
+    const tex = createPbrTexture(512, 160, (ctx, cw, ch) => {
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, cw, ch);
+
+      // Glowing neon outer border
+      ctx.strokeStyle = mainColor;
+      ctx.lineWidth = 8;
+      ctx.shadowColor = mainColor;
+      ctx.shadowBlur = 14;
+      ctx.strokeRect(10, 10, cw - 20, ch - 20);
+
+      // Inner accent trim
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 3;
+      ctx.shadowColor = accentColor;
+      ctx.shadowBlur = 8;
+      ctx.strokeRect(20, 20, cw - 40, ch - 40);
+
+      // Primary HDR neon lettering
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 54px monospace';
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = mainColor;
+      ctx.shadowBlur = 18;
+      ctx.fillText(title, cw * 0.5, ch * 0.44);
+      ctx.strokeStyle = mainColor;
+      ctx.lineWidth = 2;
+      ctx.strokeText(title, cw * 0.5, ch * 0.44);
+
+      if (subtitle) {
+        ctx.font = 'bold 24px monospace';
+        ctx.fillStyle = accentColor;
+        ctx.shadowColor = accentColor;
+        ctx.shadowBlur = 10;
+        ctx.fillText(subtitle, cw * 0.5, ch * 0.78);
+      }
+    }, { srgb: true, anisotropy: 8 });
+
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    group.rotation.y = rotY;
+
+    // Dark metal sign housing backing
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.14), mats.doorDarkTrim);
+    backing.position.set(0, 0, -0.07);
+    group.add(backing);
+
+    // HDR un-tonemapped glowing face (triggers soft UnrealBloom halo & crisp wet-road planar reflection!)
+    const signMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: new THREE.Color(1.75, 1.75, 1.75),
+      toneMapped: false
+    });
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), signMat);
+    face.position.set(0, 0, 0.01);
+    group.add(face);
+
+    mapGroup.add(group);
+  }
+
+  // Builds a grounded Cyber-Streetlamp with HDR bulb, animated rain-lit Volumetric Light Cone & optional PointLight pool!
+  function addStreetLamp(x, floorY, z, armDirX, armDirZ, opts = {}) {
+    const height = opts.height || 6.4;
+    const armLen = opts.armLen !== undefined ? opts.armLen : 1.7;
+    const colorHex = opts.color || 0xffab4a;
+    const coneRadius = opts.coneRadius || 3.4;
+    const coneOpacity = opts.coneOpacity || 0.21;
+    const withPointLight = opts.withPointLight !== false;
+    const ceilingMount = Boolean(opts.ceilingMount);
+
+    const lampX = x + armDirX * armLen;
+    const lampZ = z + armDirZ * armLen;
+    const lampY = floorY + height;
+
+    if (!ceilingMount) {
+      // Grounded pedestal base & slender steel pole tucked cleanly against curb/wall
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.38), mats.doorDarkTrim);
+      base.position.set(x, floorY + 0.17, z);
+      mapGroup.add(base);
+
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.105, height, 8), mats.trim);
+      pole.position.set(x, floorY + height * 0.5, z);
+      pole.castShadow = false;
+      mapGroup.add(pole);
+
+      if (armLen > 0.05) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.12, Math.abs(armDirX) * armLen + 0.12), 0.11, Math.max(0.12, Math.abs(armDirZ) * armLen + 0.12)), mats.trim);
+        arm.position.set(x + armDirX * armLen * 0.5, lampY, z + armDirZ * armLen * 0.5);
+        mapGroup.add(arm);
+      }
+    }
+
+    // Lamp hood + HDR glowing emitter bulb (triggers soft Bloom!)
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.42), mats.doorDarkTrim);
+    hood.position.set(lampX, lampY - 0.04, lampZ);
+    mapGroup.add(hood);
+
+    const bulbMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(colorHex).multiplyScalar(3.4),
+      toneMapped: false
+    });
+    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.08, 0.28), bulbMat);
+    bulb.position.set(lampX, lampY - 0.12, lampZ);
+    mapGroup.add(bulb);
+
+    // Custom GLSL Volumetric Light Cone showing falling rain illuminated in the beam!
+    const coneH = Math.max(2.6, height - 0.12);
+    const coneGeo = new THREE.CylinderGeometry(0.28, coneRadius, coneH, 20, 1, true);
+    const coneMat = createVolumetricConeMaterial(colorHex, coneOpacity);
+    world.volumetricMaterials.push(coneMat);
+
+    const cone = new THREE.Mesh(coneGeo, coneMat);
+    cone.position.set(lampX, lampY - 0.12 - coneH * 0.5, lampZ);
+    cone.renderOrder = 3;
+    cone.userData.hideInReflection = true;
+    mapGroup.add(cone);
+
+    // Warm/cool real PointLight casting pools onto wet cracked asphalt & players
+    if (withPointLight) {
+      const pt = new THREE.PointLight(colorHex, opts.lightIntensity || 26, opts.lightDistance || 22, 1.8);
+      pt.position.set(lampX, lampY - 0.55, lampZ);
+      mapGroup.add(pt);
     }
   }
 
@@ -840,9 +1648,10 @@ export function buildDust2Map(scene) {
     ];
     shapeGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     shapeGeo.computeVertexNormals();
+    const uvScale = mat === mats.floor ? (1 / 6.0) : (1 / 4.5);
     const uvs = [];
     for (let i = 0; i < pos.length; i += 3) {
-      uvs.push(pos[i] * 0.25, pos[i + 2] * 0.25);
+      uvs.push(pos[i] * uvScale, pos[i + 2] * uvScale);
     }
     shapeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     const mesh = new THREE.Mesh(shapeGeo, mat);
@@ -850,13 +1659,12 @@ export function buildDust2Map(scene) {
     mesh.castShadow = true;
     mapGroup.add(mesh);
 
-    // Optional visual GoldSrc 3D stair steps on top of smooth physics ramp (for Short A Stairs & Tunnel Stairs!)
+    // Optional visual 3D stair steps on top of smooth physics ramp (for Short A Stairs & Tunnel Stairs!)
     if (addStairSteps) {
       const steps = 8;
       for (let i = 0; i < steps; i++) {
         const t0 = i / steps;
         const t1 = (i + 1) / steps;
-        const sy = Math.min(yAtMin, yAtMax) + ((i + 0.5) / steps) * Math.abs(yAtMax - yAtMin);
         if (axis === 'z') {
           const z0 = minZ + t0 * (maxZ - minZ);
           const z1 = minZ + t1 * (maxZ - minZ);
@@ -868,7 +1676,6 @@ export function buildDust2Map(scene) {
           const stepY = yAtMin + ((t0 + t1) * 0.5) * (yAtMax - yAtMin);
           addBox(x0, x1, stepY - 0.14, stepY + 0.03, minZ + 0.04, maxZ - 0.04, mats.tile, 'stair_vis', { visualOnly: true, noShadow: true });
         }
-        void sy;
       }
     }
   }
@@ -885,6 +1692,49 @@ export function buildDust2Map(scene) {
       }
     }
     return gy;
+  }
+
+  // Validates that NO obstacle (container, crate, car, glass barrier) sits on a ramp or floats above supporting ground!
+  function validateObstaclePlacement() {
+    const propTags = new Set(['container', 'crate', 'car', 'step', 'glass_obstacle']);
+    for (const s of world.solids) {
+      if (!propTags.has(s.tag)) continue;
+
+      // 1. Check for unintended overlap with any sloped ramp
+      for (const r of world.ramps) {
+        const ox = Math.min(s.maxX, r.maxX) - Math.max(s.minX, r.minX);
+        const oz = Math.min(s.maxZ, r.maxZ) - Math.max(s.minZ, r.minZ);
+        if (ox > 0.05 && oz > 0.05) {
+          const rampMinY = Math.min(r.yAtMin, r.yAtMax);
+          const rampMaxY = Math.max(r.yAtMin, r.yAtMax);
+          if (s.minY <= rampMaxY + 0.5 && s.maxY >= rampMinY - 0.1) {
+            world.placementWarnings.push(`Prop (${s.tag}) overlaps ramp at X[${s.minX}..${s.maxX}], Z[${s.minZ}..${s.maxZ}]`);
+          }
+        }
+      }
+
+      // 2. Verify all 4 bottom corners have flush solid support (zero floating void gap > 0.05m!)
+      const corners = [
+        [s.minX + 0.08, s.minZ + 0.08],
+        [s.maxX - 0.08, s.minZ + 0.08],
+        [s.minX + 0.08, s.maxZ - 0.08],
+        [s.maxX - 0.08, s.maxZ - 0.08]
+      ];
+      for (const [cx, cz] of corners) {
+        let bestSupportY = -999;
+        for (const sup of world.solids) {
+          if (sup === s) continue;
+          if (cx >= sup.minX - 0.02 && cx <= sup.maxX + 0.02 && cz >= sup.minZ - 0.02 && cz <= sup.maxZ + 0.02) {
+            if (sup.maxY <= s.minY + 0.16 && sup.maxY > bestSupportY) {
+              bestSupportY = sup.maxY;
+            }
+          }
+        }
+        if (s.minY - bestSupportY > 0.16) {
+          world.placementWarnings.push(`Prop (${s.tag}) floating gap ${(s.minY - bestSupportY).toFixed(2)}m at (${cx.toFixed(1)}, ${s.minY.toFixed(2)}, ${cz.toFixed(1)})`);
+        }
+      }
+    }
   }
 
   function addDoubleDoors(cx, cz, floorY, rotY, opts = {}) {
@@ -909,7 +1759,10 @@ export function buildDust2Map(scene) {
     mapGroup.add(doorGroup);
 
     // Per-door dynamic LED & hologram materials (Amber standby -> Neon Cyan active)
-    const ledMat = new THREE.MeshBasicMaterial({ color: 0xff9c2a });
+    const ledMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xff9c2a).multiplyScalar(1.9),
+      toneMapped: false
+    });
     const ledGlowMat = new THREE.MeshBasicMaterial({
       color: 0xff9c2a,
       transparent: true,
@@ -1256,16 +2109,21 @@ export function buildDust2Map(scene) {
   //    Sunken 2: Lower B Tunnels    x[-25, -8],   z[-4.5, 4.5], y = -0.50m
   //    Sunken 3: Pit ("Яма")        x[36, 46],    z[8, 28],     y = -2.10m
   // =========================================================================
-  addBox(-52, 52,   -2.8, 0.0, -52.0, -27.0, mats.floor, 'floor', { onRadar: false, noShadow: true });
-  addBox(-52, 3.5,  -2.8, 0.0, -27.0, -16.0, mats.floor, 'floor', { onRadar: false, noShadow: true });
-  addBox(25.5, 52,  -2.8, 0.0, -27.0, -16.0, mats.floor, 'floor', { onRadar: false, noShadow: true });
-  addBox(-52, 52,   -2.8, 0.0, -16.0, -4.5,  mats.floor, 'floor', { onRadar: false, noShadow: true });
-  addBox(-52, -25,  -2.8, 0.0, -4.5,  4.5,   mats.floor, 'floor', { onRadar: false, noShadow: true });
-  addBox(-8, 52,    -2.8, 0.0, -4.5,  4.5,   mats.floor, 'floor', { onRadar: false, noShadow: true });
-  addBox(-52, 52,   -2.8, 0.0, 4.5,   8.0,   mats.floor, 'floor', { onRadar: false, noShadow: true });
-  addBox(-52, 36,   -2.8, 0.0, 8.0,   28.0,  mats.floor, 'floor', { onRadar: false, noShadow: true });
-  addBox(46, 52,    -2.8, 0.0, 8.0,   28.0,  mats.floor, 'floor', { onRadar: false, noShadow: true });
-  addBox(-52, 52,   -2.8, 0.0, 28.0,  52.0,  mats.floor, 'floor', { onRadar: false, noShadow: true });
+  const flatRoadRects = [
+    [-52, 52,  -52.0, -27.0],
+    [-52, 3.5, -27.0, -16.0],
+    [25.5, 52, -27.0, -16.0],
+    [-52, 52,  -16.0, -4.5],
+    [-52, -25, -4.5,  4.5],
+    [-8, 52,   -4.5,  4.5],
+    [-52, 52,  4.5,   8.0],
+    [-52, 36,  8.0,   28.0],
+    [46, 52,   8.0,   28.0],
+    [-52, 52,  28.0,  52.0]
+  ];
+  for (const [x0, x1, z0, z1] of flatRoadRects) {
+    addBox(x0, x1, -2.8, 0.0, z0, z1, mats.floor, 'floor', { onRadar: false, noShadow: true });
+  }
 
   // Sunken Floor 1: CT Spawn Underpass ("База КТ") y = -1.60m + East/West Ramps
   addBox(3.5, 25.5, -3.5, -1.60, -27.0, -16.0, mats.tile, 'floor', { onRadar: false, noShadow: true });
@@ -1287,67 +2145,58 @@ export function buildDust2Map(scene) {
   // =========================================================================
   // 2. OUTER PANORAMIC GLASS PERIMETER CURTAIN WALLS (LOOKING INTO CYBER CITY!)
   // =========================================================================
-  // South Panoramic Glass Wall behind T-Spawn Balcony (floor-to-ceiling glass from y=2.9m to y=10.5m!)
   addPanoramicWall(-50, 50, -2.0, 2.9, 10.5, 49.2, 50.6, { neonMat: mats.neonMagenta });
-  // North Panoramic Glass Wall behind A-Site, CT-Mid & B-Site
   addPanoramicWall(-50, 50, -2.0, 3.2, 10.5, -50.6, -48.5, { graphicBase: true, neonMat: mats.neonCyan });
-  // West Panoramic Glass Wall along B-Site & Upper B Tunnels (huge glass windows starting at y=1.8m!)
   addPanoramicWall(-50.6, -48.5, -2.0, 1.85, 10.5, -49.0, 49.5, { neonMat: mats.neonLime });
-  // East Panoramic Glass Wall along Long A, Pit & A-Site (panoramic boulevard windows starting at y=1.9m!)
   addPanoramicWall(48.5, 50.6, -2.5, 1.95, 10.5, -49.0, 49.5, { graphicBase: true, neonMat: mats.neonCyan });
 
   // =========================================================================
   // 3. CANONICAL T-SPAWN ELEVATED BALCONY (+2.2m), SUICIDE, T-RAMP & T-WEST
   // =========================================================================
-  // Main T-Spawn Balcony Platform: x[-34, +14], z[+37, +49.2], y = +2.20m
   addBox(-34.0, 14.0, 0.0, 2.20, 37.0, 49.2, mats.tile, 'floor', { onRadar: false });
-  // Panoramic glass safety parapet along T-Spawn front balcony (leaving Suicide & West ramp open!)
-  addBox(-26.0, -4.8, 2.20, 3.25, 36.7, 37.1, mats.glass, 'glass_rail', { onRadar: false, noShadow: true });
-  addBox(1.8, 13.8,   2.20, 3.25, 36.7, 37.1, mats.glass, 'glass_rail', { onRadar: false, noShadow: true });
+  // Panoramic glass safety parapets flush on the T-Spawn balcony edge (with grounded titanium base channels!)
+  addBox(-26.0, -4.8, 2.20, 2.34, 37.0, 37.34, mats.trim, 'trim', { visualOnly: true });
+  addBox(-26.0, -4.8, 2.32, 3.28, 37.02, 37.30, mats.glass, 'glass_rail', { onRadar: false, noShadow: true });
+  addBox(1.8, 13.8,   2.20, 2.34, 37.0, 37.34, mats.trim, 'trim', { visualOnly: true });
+  addBox(1.8, 13.8,   2.32, 3.28, 37.02, 37.30, mats.glass, 'glass_rail', { onRadar: false, noShadow: true });
 
-  // SUICIDE ("Суицид") Alley directly North of T-Spawn center (x[-4.5, +1.5]) — FULL AWP SIGHTLINE TO MID DOORS!
+  // SUICIDE ("Суицид") Alley directly North of T-Spawn center (x[-4.5, +1.5])
   addRamp(-4.5, 1.5, 29.0, 37.0, 0.50, 2.20, 'z', mats.tile);
   addBox(-4.5, 1.5, 0.0, 0.50, 22.0, 29.0, mats.tile, 'floor', { onRadar: false });
   addRamp(-4.5, 1.5, 18.5, 22.0, 0.0, 0.50, 'z', mats.tile);
-  // Suicide side crate (classic CS 1.2 T-Sniper step/cover crate on Suicide East edge)
+  // Suicide side crate (grounded on flat Suicide mid slab y = 0.50m)
   addBox(0.1, 1.45, 0.50, 1.65, 25.2, 27.2, mats.crate, 'crate', { onRadar: false });
 
-  // Building West of Suicide (separating T-Spawn/Suicide from Outside Tunnels): x[-29, -4.5], z[+21, +37]
+  // Buildings West & East of Suicide (grounded to y = 0.0m)
   addPanoramicWall(-29.0, -4.5, 0.0, 3.4, 9.2, 21.0, 37.0, { graphicBase: true, neonMat: mats.neonMagenta });
-
-  // Building East of Suicide (separating Suicide from T-Ramp, leaving Top-Mid <-> Outside Long connector at z[+19, +25]!):
   addPanoramicWall(1.5, 17.5, 0.0, 3.4, 9.2, 25.5, 37.0, { graphicBase: true, neonMat: mats.neonCyan });
 
-  // T-RAMP (East of T-Spawn): slopes from x=+14 (y=+2.2m) down to Outside Long x=+25.5 (y=0.0m) across z[+37, +48.5]
+  // T-RAMP (East of T-Spawn) & T-WEST RAMP (West of T-Spawn)
   addRamp(14.0, 25.5, 37.0, 48.5, 2.20, 0.0, 'x', mats.tile);
-
-  // T-WEST RAMP (West of T-Spawn): slopes from z=+37 (y=+2.2m) Northward down to Outside Tunnels z=+27 (y=+1.1m) across x[-48.5, -29.0]
   addBox(-48.5, -34.0, 0.0, 2.20, 37.0, 49.2, mats.tile, 'floor', { onRadar: false });
   addRamp(-48.5, -29.0, 27.0, 37.0, 1.10, 2.20, 'z', mats.tile);
-  // Outside Tunnels Courtyard Floor: x[-48.5, -25.0], z[+18.0, +27.0], y = +1.10m
   addBox(-48.5, -25.0, 0.0, 1.10, 18.0, 27.0, mats.tile, 'floor', { onRadar: false });
 
   // =========================================================================
   // 4. LONG HOUSE ("Коробка"), LONG DOUBLE DOORS, PIT ("Яма") & LONG A
   // =========================================================================
-  // Building block separating Catwalk/Top-Mid from Outside Long & Long House: x[+11.5, +20.0], z[+5.0, +19.5]
   addPanoramicWall(11.5, 20.0, 0.0, 3.6, 9.5, 5.0, 19.5, { graphicBase: true });
 
   // Long House ("Коробка") Chamber: x[+20.0, +35.8], z[+8.5, +22.5], floor y = 0.0m
-  // South Wall of Long House (z = +22.5) with wide CS 1.2 archway at x[+23.0, +28.8]
   addPanoramicWall(20.0, 23.0, 0.0, 3.6, 7.8, 21.3, 22.8, {});
-  addPanoramicWall(28.8, 48.5, 0.0, 3.6, 8.8, 27.8, 29.5, { graphicBase: true }); // South wall behind Pit!
+  // South wall behind Pit extended down to -2.20m so ZERO void gap hangs over the sunken Pit floor (-2.10m)!
+  addPanoramicWall(28.8, 48.5, -2.2, 3.6, 8.8, 27.8, 29.5, { graphicBase: true, neonMat: mats.neonAmber });
   addPanoramicWall(28.8, 36.0, 0.0, 3.6, 7.8, 21.3, 22.8, {});
-  addBox(23.0, 28.8, 3.8, 7.8, 21.3, 22.8, mats.wall, 'wall', { onRadar: false }); // South arch lintel
+  addBox(23.0, 28.8, 3.8, 7.8, 21.3, 22.8, mats.wall, 'wall', { onRadar: false });
 
-  // Interior CS 1.2 dogleg partial wall + wooden crate inside Long House
+  // Interior dogleg partial wall + wooden crate inside Long House (grounded on y = 0.0m)
   addBox(20.0, 24.4, 0.0, 4.2, 14.2, 15.6, mats.wallGraphic, 'wall');
   addBox(32.0, 34.4, 0.0, 1.55, 16.5, 19.0, mats.crate, 'crate');
 
-  // East Wall of Long House separating chamber from Pit Slope (x = +34.6..+36.0, z[+8.5, +22.8])
+  // East Wall of Long House separating chamber from Pit Slope (grounded to -2.20m)
   addPanoramicWall(34.6, 36.0, -2.2, 3.6, 7.8, 8.5, 22.8, {});
 
-  // North Exit of Long House onto Long A (z = +8.8) with ICONIC LONG DOUBLE DOORS at x = +28.5!
+  // North Exit of Long House onto Long A (z = +8.8) with LONG DOUBLE DOORS at x = +28.5
   addPanoramicWall(20.0, 25.4, 0.0, 3.6, 7.8, 8.2, 9.6, {});
   addPanoramicWall(31.6, 36.0, 0.0, 3.6, 7.8, 8.2, 9.6, {});
   addBox(25.4, 31.6, 3.45, 7.8, 8.2, 9.6, mats.wall, 'wall', { onRadar: false });
@@ -1358,64 +2207,64 @@ export function buildDust2Map(scene) {
     wallDepth: 1.4
   });
 
-  // Futuristic Panoramic Glass Skylight Roof over Long House!
+  // Panoramic Glass Skylight Roof over Long House (damageable!)
   addBox(20.0, 35.8, 7.4, 7.8, 8.5, 22.6, mats.glass, 'ceiling', { onRadar: false, noShadow: true });
 
   // Central East Building separating Short A / CT Spawn from Long A: x[+21.5, +27.5], z[-15.5, +8.5]
   addPanoramicWall(21.5, 27.5, 0.0, 3.8, 10.0, -15.5, 8.5, { graphicBase: true, neonMat: mats.neonMagenta });
 
-  // Iconic Blue Container at Long Doors Peek Corner (x[+25.5, +28.8], z[+1.5, +5.2])
-  addBox(25.6, 28.8, 0.0, 2.25, 1.5, 5.2, mats.blueCar, 'crate');
-  // Pit Cover Crates & Pit Side Plat Crate
+  // LOGICAL GROUNDED BLUE SHIPPING CONTAINER at Long Doors Peek Corner:
+  // Placed flush against Central East Building (x=27.5) on flat y=0.0m asphalt (zero wall overlap, zero ramp overlap, zero ground gap!)
+  addShippingContainer(27.5, 29.85, 0.0, 2.35, 0.6, 5.2);
+
+  // Pit Cover Crates (grounded on flat Pit floor y = -2.10m, completely off Pit ramp z[8..17.5]) & Pit Side Plat Crate (flat y = 0.0m)
   addBox(42.5, 45.5, -2.10, -0.45, 22.5, 25.5, mats.crate, 'crate');
   addBox(46.2, 48.3, 0.0, 1.45, 12.5, 15.0, mats.metalCrate, 'crate');
-  // Classic CS 1.2 Long A East Crates / Cyber-Car Position (x[+44.0, +48.2], z[-10.5, -3.5])
-  addBox(44.2, 48.2, 0.0, 1.15, -10.0, -3.5, mats.blueCar, 'car');
-  addBox(44.6, 47.9, 1.15, 1.85, -8.4, -4.8, mats.glass, 'car_glass', { noShadow: true });
+
+  // Grounded Cyber-Car on Long A with glowing HDR headlights, volumetric rain cones & damageable armored glass cabin!
+  addCyberCar(44.2, 48.1, 0.0, -10.0, -3.5, 1);
   addBox(45.2, 48.2, 0.0, 1.55, -13.2, -10.4, mats.crate, 'crate');
+
+  // Grounded Tactical Armored Glass Cover Screen on Long A East curb (flat y=0.0m, clear of Pit ramp & waypoints)
+  addGlassCoverObstacle(44.4, 48.2, 0.0, 2.15, 2.0, 2.26, mats.neonCyan);
 
   // =========================================================================
   // 5. MIDDLE, TOP MID, CATWALK ("Парапет"), XBOX & TRUE ZIG-ZAG SHORT A ("Зига")
   // =========================================================================
-  // West Wall of Middle (separating Mid from Upper/Lower B Tunnels, leaving Lower B exit open at z[-3.8, +3.8]!):
   addPanoramicWall(-10.5, -8.0, 0.0, 3.5, 9.2, 3.8, 21.0, { graphicBase: true });
   addPanoramicWall(-10.5, -8.0, 0.0, 3.5, 9.2, -12.5, -3.8, { graphicBase: true });
 
-  // Top Mid Classic Crate (x[+1.6, +4.1], z[+15.5, +18.0])
+  // Top Mid Classic Crate (flat y=0.0m)
   addBox(1.6, 4.1, 0.0, 1.45, 15.5, 18.0, mats.metalCrate, 'crate');
 
-  // CATWALK ("Парапет / Лодочка") running open directly along the East edge of Middle!
-  // South Catwalk Access Ramp from Top Mid (z=+17.5, y=0.0m -> z=+8.5, y=+1.65m) along x[+4.5, +11.5]
+  // CATWALK ("Парапет / Лодочка")
   addRamp(4.5, 11.5, 8.5, 17.5, 1.65, 0.0, 'z', mats.tile);
-  // Catwalk Elevated Ledge overlooking Mid: x[+4.5, +11.5], z[-5.0, +8.5], top y = +1.65m
   addBox(4.5, 11.5, 0.0, 1.65, -5.0, 8.5, mats.tile, 'floor', { onRadar: false });
 
-  // ICONIC XBOX CRATE in Middle right at Catwalk corner & Mid Doors (jump from Mid -> Xbox -> Catwalk!)
+  // ICONIC XBOX CRATE in Middle (flat y=0.0m)
   addBox(1.6, 4.5, 0.0, 1.18, -6.2, -3.2, mats.metalCrate, 'crate');
-  addBox(2.0, 4.3, 0.0, 0.58, -3.2, -1.7, mats.crate, 'crate', { onRadar: false }); // Smooth step crate
+  addBox(2.0, 4.3, 0.0, 0.58, -3.2, -1.7, mats.crate, 'crate', { onRadar: false });
 
-  // TRUE ZIG-ZAG SHORT A ("Зига") — 90° East Turn -> 90° North Climb up Short Stairs -> Bridge over CT Spawn!
-  // 1) North blocker wall forcing the 90° East turn at end of Catwalk (z = -5.0 -> -12.0):
-  addPanoramicWall(4.5, 13.5, 1.65, 4.6, 9.5, -15.8, -11.8, { graphicBase: true });
-  // 2) Zig-Zag East Elbow Platform (x[+4.5, +21.5], z[-11.8, -5.0], top y = +1.65m)
+  // TRUE ZIG-ZAG SHORT A ("Зига") — FIXED baseY = 0.0m so zero floating void exists beneath Short A walls!
+  addPanoramicWall(4.5, 13.5, 0.0, 4.6, 9.5, -15.8, -11.8, { graphicBase: true });
   addBox(4.5, 21.5, 0.0, 1.65, -11.8, -5.0, mats.tile, 'floor', { onRadar: false });
-  // Wall closing East side of Catwalk elbow (already bounded by x=+21.5 Long A divider!) & South elbow wall:
-  addPanoramicWall(11.5, 21.5, 1.65, 4.8, 9.5, -5.0, 5.0, { graphicBase: true });
-  // 3) SHORT A STAIRS ("Лестница на Зиге"): climbs Northward from z=-11.8 (y=+1.65m) to z=-16.0 (y=+2.60m) across x[+13.5, +21.5]!
+  addPanoramicWall(11.5, 21.5, 0.0, 4.8, 9.5, -5.0, 5.0, { graphicBase: true });
   addRamp(13.5, 21.5, -16.0, -11.8, 2.60, 1.65, 'z', mats.tile, true);
-  // 4) SHORT A SKYBRIDGE spanning directly ABOVE Sunken CT Spawn Underpass (z[-27.0, -16.0])!
-  //    Deck y in [+2.25m, +2.60m], CT Spawn floor y = -1.60m -> 3.85m headroom underneath!
+
+  // SHORT A SKYBRIDGE spanning directly ABOVE Sunken CT Spawn Underpass (z[-27.0, -16.0])
   addBox(13.5, 21.5, 2.25, 2.60, -27.0, -16.0, mats.tile, 'bridge', { onRadar: false });
-  // Futuristic Panoramic Glass Parapet Railings along Short A Skybridge!
-  addBox(13.3, 13.8, 2.60, 3.65, -27.0, -15.8, mats.glass, 'glass_rail', { onRadar: false, noShadow: true });
-  addBox(21.2, 21.7, 2.60, 3.65, -27.0, -15.8, mats.glass, 'glass_rail', { onRadar: false, noShadow: true });
-  // Bridge support columns flanking CT Spawn
+  // Flush-mounted Panoramic Glass Parapet Railings on Skybridge deck (with titanium base rails, zero overhang!)
+  addBox(13.5, 13.84, 2.60, 2.74, -27.0, -16.0, mats.trim, 'trim', { visualOnly: true });
+  addBox(13.52, 13.80, 2.72, 3.68, -27.0, -16.0, mats.glass, 'glass_rail', { onRadar: false, noShadow: true });
+  addBox(21.16, 21.5, 2.60, 2.74, -27.0, -16.0, mats.trim, 'trim', { visualOnly: true });
+  addBox(21.20, 21.48, 2.72, 3.68, -27.0, -16.0, mats.glass, 'glass_rail', { onRadar: false, noShadow: true });
+  // Bridge support columns grounded cleanly on sunken CT Spawn floor (-1.60m)
   addBox(13.5, 14.6, -1.60, 2.25, -26.8, -25.6, mats.trim, 'wall', { onRadar: false });
   addBox(13.5, 14.6, -1.60, 2.25, -17.2, -16.0, mats.trim, 'wall', { onRadar: false });
-  // Short A Ninja / Stairs Peek Crate
-  addBox(18.8, 21.1, 2.60, 4.05, -23.5, -21.2, mats.crate, 'crate');
+  // Short A Ninja / Stairs Peek Crate (flush on Skybridge deck y=2.60m)
+  addBox(18.6, 20.9, 2.60, 4.05, -23.5, -21.2, mats.crate, 'crate');
 
-  // MID DOUBLE DOORS ("Двери на Миду") at z = -12.0, centered on Suicide sightline x = -1.5!
+  // MID DOUBLE DOORS ("Двери на Миду") at z = -12.0
   addPanoramicWall(-8.0, -4.4, 0.0, 3.6, 8.8, -12.6, -11.4, {});
   addPanoramicWall(1.4, 4.5,   0.0, 3.6, 8.8, -12.6, -11.4, {});
   addBox(-4.4, 1.4, 3.45, 8.8, -12.6, -11.4, mats.glass, 'glass_wall', { onRadar: false, noShadow: true });
@@ -1429,69 +2278,59 @@ export function buildDust2Map(scene) {
   // =========================================================================
   // 6. ELEVATED BOMBSITE A (+2.60m), A-LONG RAMP, ELEVATOR & GOOSE ("Гусь")
   // =========================================================================
-  // Bombsite A Platform: x[+15.0, +48.5], z[-48.5, -27.0], top y = +2.60m
   addBox(15.0, 48.5, 0.0, 2.60, -48.5, -27.0, mats.tile, 'floor', { onRadar: false });
-  // A-Long Ramp rising from Long A (z=-14.0, y=0.0m) up to A-Site / Goose (z=-27.0, y=+2.60m) across x[+33.0, +48.5]
   addRamp(33.0, 48.5, -27.0, -14.0, 2.60, 0.0, 'z', mats.tile);
-  // Retaining wall separating A-Long Ramp from CT Cross
   addBox(31.8, 33.0, 0.0, 2.85, -27.0, -15.0, mats.trim, 'wall');
-
-  // West Divider Wall separating CT Mid from A-Site (North of Short A entry): x[+13.5, +15.5], z[-48.5, -27.0]
   addPanoramicWall(13.5, 15.5, 0.0, 4.2, 10.0, -48.5, -27.0, { graphicBase: true });
 
-  // Elevator Crates at CT Spawn / A-Site Cliff ("Элеватор")
-  addBox(23.0, 25.4, 0.0, 1.50, -27.0, -24.6, mats.crate, 'crate');
+  // FIXED ELEVATOR CRATE ("Элеватор"): Moved completely OFF CT Spawn East Ramp (which ends at x=25.5)!
+  // Now sits 100% flush on flat y=0.0m wet asphalt right against the A-Site cliff (z=-27.0) with ZERO floating gap!
+  addBox(26.0, 28.6, 0.0, 1.50, -27.0, -24.5, mats.crate, 'crate');
 
-  // Classic CS 1.2 Bombsite A Default & Triple Crates (on y = +2.60m platform!)
+  // Bombsite A Default & Triple Crates (flush on y = +2.60m platform; top crate strictly within base crate X bounds!)
   addBox(27.2, 30.0, 2.60, 4.30, -37.2, -34.4, mats.metalCrate, 'crate');
   addBox(30.0, 32.5, 2.60, 4.10, -37.2, -34.8, mats.crate, 'crate');
-  addBox(27.8, 30.2, 4.30, 5.65, -36.9, -34.7, mats.crate, 'crate'); // Stacked A crate
-  // A-Plat Long-Peek Crate
+  addBox(27.5, 29.8, 4.30, 5.65, -36.9, -34.7, mats.crate, 'crate');
   addBox(35.8, 38.4, 2.60, 4.05, -32.8, -30.2, mats.crate, 'crate');
-  // Goose Corner Framing Block (creates the authentic recessed "Гусь" pocket at x[+38..+48.5], z[-48.5..-39]!)
-  addPanoramicWall(44.2, 48.5, 2.60, 5.4, 10.2, -38.5, -27.5, { graphicBase: true });
+  addPanoramicWall(44.2, 48.5, 2.60, 5.4, 10.2, -38.5, -27.5, { graphicBase: true, neonMat: mats.neonAmber });
+
+  // Grounded Tactical Armored Glass Cover Screen on Bombsite A platform (flat y = 2.60m)
+  addGlassCoverObstacle(16.2, 19.6, 2.60, 1.65, -34.2, -33.94, mats.neonAmber);
 
   // =========================================================================
   // 7. UPPER B TUNNELS (+1.10m), LOWER B TUNNELS (-0.50m) & TUNNEL VAULT
   // =========================================================================
-  // Upper B Tunnels Platform: x[-48.5, -25.0], z[-11.0, +18.0], top y = +1.10m
   addBox(-48.5, -25.0, 0.0, 1.10, -11.0, 18.0, mats.tile, 'floor', { onRadar: false });
-  // South Entrance Wall into Upper B from Outside Tunnels (z = +18.0, wide doorway x[-40.5, -32.0])
   addPanoramicWall(-48.5, -40.5, 1.10, 4.5, 8.5, 17.2, 18.8, {});
   addPanoramicWall(-32.0, -25.0, 1.10, 4.5, 8.5, 17.2, 18.8, {});
   addBox(-40.5, -32.0, 4.6, 8.5, 17.2, 18.8, mats.wall, 'wall', { onRadar: false });
 
-  // East Wall of Upper B Tunnels (x = -25.0), leaving Tunnel Staircase opening to Lower B at z[-4.2, +4.2]!
-  addBox(-26.2, -24.6, 1.10, 6.2, 4.2, 18.0, mats.tunnel, 'wall');
-  addBox(-26.2, -24.6, 1.10, 6.2, -13.5, -4.2, mats.tunnel, 'wall');
+  // East Wall of Upper B Tunnels extended down to -0.60m so zero void gap occurs at transition to Lower B / B-Site!
+  addBox(-26.2, -24.6, -0.60, 6.2, 4.2, 18.0, mats.tunnel, 'wall');
+  addBox(-26.2, -24.6, -0.60, 6.2, -13.5, -4.2, mats.tunnel, 'wall');
 
-  // Lower B Tunnel ("Тёмка") North & South Corridor Walls (x[-25.0, -10.0], z = ±4.5) + Ceiling
+  // Lower B Tunnel ("Тёмка") Corridor Walls + Damageable Glass Vault Ceiling
   addBox(-25.0, -10.0, -0.60, 5.2, 4.2, 5.8, mats.tunnel, 'wall');
   addBox(-25.0, -10.0, -0.60, 5.2, -5.8, -4.2, mats.tunnel, 'wall');
   addBox(-25.0, -8.5,  4.4, 5.2, -5.2, 5.2, mats.glass, 'ceiling', { onRadar: false, noShadow: true });
 
-  // Upper B Tunnel Pillars & Crate Cover
+  // Upper B Tunnel Pillars & Crate Cover (grounded on y=1.10m)
   addBox(-38.2, -35.8, 1.10, 6.0, 7.2, 9.6, mats.tunnel, 'wall');
   addBox(-36.2, -33.8, 1.10, 6.0, -3.6, -1.2, mats.tunnel, 'wall');
   addBox(-47.8, -45.2, 1.10, 2.65, 1.5, 4.2, mats.crate, 'crate');
 
-  // Upper B Tunnel North Choke & Ramp into Bombsite B (z: -11.0 -> -15.5, y: +1.10m -> 0.0m, doorway x[-41.5, -34.0])
+  // Upper B Tunnel North Choke & Ramp into Bombsite B
   addRamp(-41.5, -34.0, -15.5, -11.0, 0.0, 1.10, 'z', mats.tile);
   addPanoramicWall(-48.5, -41.5, 0.0, 4.6, 8.8, -15.5, -11.0, {});
   addPanoramicWall(-34.0, -17.5, 0.0, 4.6, 8.8, -15.5, -11.0, { graphicBase: true });
-  // Futuristic Panoramic Glass Vaulted Ceiling over Upper B Tunnels!
   addBox(-48.5, -25.0, 6.0, 6.5, -13.0, 18.0, mats.glass, 'ceiling', { onRadar: false, noShadow: true });
 
   // =========================================================================
   // 8. BOMBSITE B ("Плент Б"), B DOORS, B WINDOW, BACK PLAT & CLOSET
   // =========================================================================
-  // East Wall separating B-Site from CT Mid (x[-18.8, -17.0], z[-48.5, -14.5]):
-  //   - B DOUBLE DOORS at z[-26.5, -20.0]
-  //   - Jumpable B WINDOW ("Окно Б") at z[-38.5, -32.5]
   addPanoramicWall(-18.8, -17.0, 0.0, 3.8, 9.2, -20.0, -14.0, {});
   addPanoramicWall(-18.8, -17.0, 0.0, 3.8, 9.2, -32.5, -26.5, { graphicBase: true });
   addPanoramicWall(-18.8, -17.0, 0.0, 3.8, 9.2, -48.5, -38.5, {});
-  // Lintel above B Doors
   addBox(-18.8, -17.0, 3.45, 9.2, -26.5, -20.0, mats.glass, 'glass_wall', { onRadar: false, noShadow: true });
   addDoubleDoors(-17.9, -23.25, 0.0, Math.PI * 0.5, {
     id: 'b_doors',
@@ -1500,30 +2339,31 @@ export function buildDust2Map(scene) {
     wallDepth: 1.8
   });
 
-  // B WINDOW ("Окно Б"): sill y = 0.98m, lintel y = 3.25m + step crates on both sides!
+  // B WINDOW ("Окно Б")
   addBox(-18.8, -17.0, 0.0, 0.98, -38.5, -32.5, mats.wallGraphic, 'window_sill');
   addBox(-18.8, -17.0, 3.25, 9.2, -38.5, -32.5, mats.glass, 'glass_wall', { onRadar: false, noShadow: true });
   addBox(-17.0, -15.2, 0.0, 0.52, -37.6, -33.4, mats.crate, 'step', { onRadar: false });
   addBox(-20.6, -18.8, 0.0, 0.52, -37.6, -33.4, mats.crate, 'step', { onRadar: false });
 
-  // Outside B / CT-Mid Scaffolding Crate (classic CS 1.2 Mid-to-B cover crate)
+  // Outside B / CT-Mid Crate & Grounded Tactical Armored Glass Cover Screen (flat y = 0.0m, clear of waypoints)
   addBox(-10.5, -7.8, 0.0, 1.65, -30.5, -27.8, mats.crate, 'crate');
+  addGlassCoverObstacle(-7.6, -4.4, 0.0, 1.62, -24.3, -24.04, mats.neonMagenta);
 
-  // B-Site Raised Back Plat ("Задняя платформа Б"): x[-48.5, -38.5], z[-48.5, -35.0], y = +0.80m + Ramp
+  // B-Site Raised Back Plat
   addBox(-48.5, -38.5, 0.0, 0.80, -48.5, -35.0, mats.tile, 'floor', { onRadar: false });
   addRamp(-45.5, -38.5, -35.0, -32.2, 0.80, 0.0, 'z', mats.tile);
-  addBox(-45.2, -42.0, 0.80, 2.35, -43.8, -40.6, mats.crate, 'crate'); // Big Box on Back Plat
+  addBox(-45.2, -42.0, 0.80, 2.35, -43.8, -40.6, mats.crate, 'crate');
 
-  // B-Site Central Plant Pillar & Classic CS 1.2 Double-Stack Crates
+  // B-Site Central Plant Pillar & Double-Stack Crates
   addBox(-35.6, -32.4, 0.0, 1.80, -36.2, -33.0, mats.metalCrate, 'crate');
   addBox(-32.4, -29.8, 0.0, 1.50, -36.0, -33.4, mats.crate, 'crate');
   addBox(-35.3, -32.7, 1.80, 3.25, -35.9, -33.3, mats.crate, 'crate');
-  // B-Site Closet / Car Cover near Tunnel Exit
-  addBox(-47.5, -43.5, 0.0, 1.35, -24.5, -18.5, mats.blueCar, 'car');
-  addBox(-47.1, -43.9, 1.35, 1.95, -23.2, -19.8, mats.glass, 'car_glass', { noShadow: true });
+
+  // Grounded Cyber-Car on Bombsite B with glowing HDR headlights, volumetric cones & damageable glass cabin!
+  addCyberCar(-47.4, -43.6, 0.0, -24.5, -18.5, -1);
 
   // =========================================================================
-  // 9. INSANE WALL GRAFFITI MURALS & BOMBSITE DECALS ACROSS ALL ZONES
+  // 9. WALL GRAFFITI MURALS, HDR NEON SIGNS ("ВЫВЕСКИ") & BOMBSITE DECALS
   // =========================================================================
   const addFloorDecal = (x, y, z, w, h) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mats.bombsiteDecal);
@@ -1531,60 +2371,133 @@ export function buildDust2Map(scene) {
     m.rotation.x = -Math.PI / 2;
     mapGroup.add(m);
   };
-  addFloorDecal(30.5, 2.63, -35.5, 14, 12); // Bombsite A Target Zone
-  addFloorDecal(-34.0, 0.03, -35.0, 14, 12); // Bombsite B Target Zone
+  addFloorDecal(30.5, 2.63, -35.5, 14, 12);
+  addFloorDecal(-34.0, 0.03, -35.0, 14, 12);
 
-  // Mount 20+ vivid CS 1.2 pixel-art street-art & cyber-graffiti murals across key tactical walls!
-  // Goose & Bombsite A
-  addWallMural(40.5, 4.4, -48.42, 6.4, 3.8, 0, graf.goose);                  // Iconic GOOSE 1.2 mural!
-  addWallMural(27.5, 4.3, -48.42, 6.2, 3.6, 0, graf.siteA);                  // Bombsite A back wall
-  addWallMural(15.58, 4.3, -37.5, 6.8, 3.4, Math.PI / 2, graf.wildstyle);    // A-Site West wall
-  // Long A, Pit & Long House
-  addWallMural(27.58, 2.2, -3.5,  7.5, 3.2, Math.PI / 2, graf.wildstyle);    // Long A West wall
-  addWallMural(29.5,  2.1, -13.9, 4.2, 2.5, 0, graf.siteA);                  // CT Cross / A-Ramp sign
-  addWallMural(37.5,  1.8, 27.72, 6.4, 3.4, Math.PI, graf.cyberSkull);       // Back of Pit wall!
-  addWallMural(34.52, 2.1, 15.5,  5.6, 3.0, -Math.PI / 2, graf.cyberArrows); // Inside Long House
-  // T-Spawn, Suicide, Middle & Catwalk
-  addWallMural(-15.5, 4.0, 37.08, 7.6, 3.3, 0, graf.wildstyle);              // T-Spawn Balcony mural
-  addWallMural(-4.42, 2.1, 28.5,  5.5, 2.8, Math.PI / 2, graf.cyberSkull);   // Suicide alley wall
-  addWallMural(-7.92, 2.0, 12.0,  7.2, 3.1, Math.PI / 2, graf.wildstyle);    // Top-Mid West wall
-  addWallMural(-7.92, 2.0, -7.5,  5.2, 2.8, Math.PI / 2, graf.cyberArrows);  // Mid Doors West wall
-  addWallMural(11.42, 3.3, 0.5,   6.4, 2.9, -Math.PI / 2, graf.cyberSkull);  // Catwalk East wall!
-  addWallMural(9.0,   3.3, -11.72, 5.4, 2.8, 0, graf.cyberArrows);           // Zig-Zag Short turn wall!
-  // CT Spawn & CT Mid
-  addWallMural(14.5,  0.2, -15.72, 6.2, 2.4, Math.PI, graf.wildstyle);       // CT Spawn Underpass wall
-  addWallMural(-7.5,  2.0, -48.42, 7.8, 3.4, 0, graf.wildstyle);             // CT Mid North atrium
-  addWallMural(-16.92, 2.1, -17.0, 4.4, 2.8, Math.PI / 2, graf.siteB);       // Outside B Doors sign
-  // Upper/Lower B Tunnels & Bombsite B
-  addWallMural(-26.28, 3.1, 11.0, 6.2, 3.0, -Math.PI / 2, graf.cyberSkull);  // Upper B Tunnel wall
-  addWallMural(-17.5,  1.6, -4.12, 5.6, 2.4, 0, graf.wildstyle);             // Lower B ("Тёмка") wall
-  addWallMural(-34.0,  2.1, -48.42, 6.8, 3.6, 0, graf.siteB);                // Bombsite B North wall
-  addWallMural(-26.0,  2.1, -15.58, 6.0, 3.0, Math.PI, graf.cyberSkull);     // Bombsite B South wall
+  // Goose & Bombsite A Murals
+  addWallMural(40.5, 4.4, -48.42, 6.4, 3.8, 0, graf.goose);
+  addWallMural(27.5, 4.3, -48.42, 6.2, 3.6, 0, graf.siteA);
+  addWallMural(15.58, 4.3, -37.5, 6.8, 3.4, Math.PI / 2, graf.wildstyle);
+  // Long A, Pit & Long House Murals (FIXED CT Cross sign mounted flush on A-Ramp retaining wall instead of floating!)
+  addWallMural(27.58, 2.2, -3.5,  7.5, 3.2, Math.PI / 2, graf.wildstyle);
+  addWallMural(31.72, 1.55, -21.0, 4.4, 2.3, -Math.PI / 2, graf.siteA);
+  addWallMural(37.5,  1.8, 27.72, 6.4, 3.4, Math.PI, graf.cyberSkull);
+  addWallMural(34.52, 2.1, 15.5,  5.6, 3.0, -Math.PI / 2, graf.cyberArrows);
+  // T-Spawn, Suicide, Middle & Catwalk Murals
+  addWallMural(-15.5, 4.0, 37.08, 7.6, 3.3, 0, graf.wildstyle);
+  addWallMural(-4.42, 2.1, 28.5,  5.5, 2.8, Math.PI / 2, graf.cyberSkull);
+  addWallMural(-7.92, 2.0, 12.0,  7.2, 3.1, Math.PI / 2, graf.wildstyle);
+  addWallMural(-7.92, 2.0, -7.5,  5.2, 2.8, Math.PI / 2, graf.cyberArrows);
+  addWallMural(11.34, 3.3, 0.5,   6.4, 2.9, -Math.PI / 2, graf.cyberSkull);
+  addWallMural(9.0,   3.3, -11.72, 5.4, 2.8, 0, graf.cyberArrows);
+  // CT Spawn & CT Mid Murals
+  addWallMural(14.5,  0.2, -15.72, 6.2, 2.4, Math.PI, graf.wildstyle);
+  addWallMural(-7.5,  2.0, -48.42, 7.8, 3.4, 0, graf.wildstyle);
+  addWallMural(-16.92, 2.1, -17.0, 4.4, 2.8, Math.PI / 2, graf.siteB);
+  // Upper/Lower B Tunnels & Bombsite B Murals
+  addWallMural(-26.28, 3.1, 11.0, 6.2, 3.0, -Math.PI / 2, graf.cyberSkull);
+  addWallMural(-17.5,  1.6, -4.12, 5.6, 2.4, 0, graf.wildstyle);
+  addWallMural(-34.0,  2.1, -48.42, 6.8, 3.6, 0, graf.siteB);
+  addWallMural(-26.0,  2.1, -15.58, 6.0, 3.0, Math.PI, graf.cyberSkull);
+
+  // Glowing HDR Neon Signs ("Вывески") positioned above wet roads for dramatic Bloom + Planar Reflections!
+  addNeonSign(27.62, 5.4, -3.5,   5.4, 1.55, Math.PI / 2,  'LONG A',      'SECTOR 01 // HIGHWAY', '#00f0ff', '#ff208c');
+  addNeonSign(-7.88, 5.2, 4.5,    5.2, 1.50, Math.PI / 2,  'MID-LINK',    '24H CYBER PLAZA',      '#00f0ff', '#ffaa38');
+  addNeonSign(9.0,   5.8, -11.68, 4.8, 1.45, 0,            'SHORT A >>',  'SKYBRIDGE ACCESS',     '#ffaa38', '#00f0ff');
+  addNeonSign(-5.0,  5.2, -48.38, 6.0, 1.65, 0,            'DUST METRO',  'CT CENTRAL TRANSIT',   '#00f0ff', '#ff208c');
+  addNeonSign(-16.88, 5.2, -29.2, 4.6, 1.40, Math.PI / 2,  '<< SITE B',   'ARMORED VAULT',        '#ff208c', '#b8ff00');
+  addNeonSign(-33.5, 5.2, -48.38, 5.6, 1.60, 0,            'SECTOR B',    'RESTRICTED ZONE',      '#ff208c', '#00f0ff');
+  addNeonSign(33.5,  6.4, -48.38, 5.6, 1.60, 0,            'SECTOR A',    'GOOSE TERMINAL',       '#ffaa38', '#00f0ff');
+  addNeonSign(-15.5, 6.2, 37.14,  5.4, 1.50, 0,            'T-DISTRICT',  'LEVEL +2.2 // 1337',   '#ff208c', '#ffaa38');
+  addNeonSign(28.5,  5.5, 8.12,   4.8, 1.38, Math.PI,      'CARGO GATE',  'LONG DOORS PORTAL',    '#ffaa38', '#00f0ff');
 
   // =========================================================================
-  // 10. FUTURISTIC CYBER-METROPOLIS SKYLINE OUTSIDE THE PANORAMIC WINDOWS!
+  // 10. VOLUMETRIC RAIN-LIT STREETLAMPS & CEILING SPOTLIGHTS
+  // =========================================================================
+  // Warm golden-amber sodium streetlamps + cool cyan accent lamps create filmic warm/cold contrast in the rain!
+  // (Kept to 6 key PointLights for silky-smooth PBR performance on desktop & mobile while ALL 14 lamps have volumetric rain cones!)
+  addStreetLamp(-7.7,  0.0,  6.2,   1,  0, { height: 6.4, armLen: 1.8, color: 0xffaa48, coneRadius: 3.6, lightIntensity: 36, lightDistance: 28 });
+  addStreetLamp(-7.7,  0.0, -7.2,   1,  0, { height: 6.4, armLen: 1.8, color: 0xff9e3c, coneRadius: 3.6, withPointLight: false });
+  addStreetLamp(11.1,  0.0, 18.8,  -1,  0, { height: 6.2, armLen: 1.6, color: 0xffae52, coneRadius: 3.4, withPointLight: false });
+  addStreetLamp(27.8,  0.0, -4.5,   1,  0, { height: 6.6, armLen: 2.0, color: 0xffa642, coneRadius: 3.8, lightIntensity: 38, lightDistance: 30 });
+  addStreetLamp(48.1,  0.0,  3.5,  -1,  0, { height: 6.6, armLen: 2.0, color: 0xffae50, coneRadius: 3.7, withPointLight: false });
+  addStreetLamp(27.8,  0.0, -14.8,  1,  0, { height: 6.4, armLen: 1.6, color: 0xffaa48, coneRadius: 3.5, withPointLight: false });
+  addStreetLamp(-4.5,  0.0, -48.1,  0,  1, { height: 6.6, armLen: 2.0, color: 0xffaa48, coneRadius: 3.8, lightIntensity: 34, lightDistance: 28 });
+  addStreetLamp(-16.6, 0.0, -29.0,  1,  0, { height: 6.2, armLen: 1.6, color: 0x5ee4ff, coneRadius: 3.3, withPointLight: false });
+  addStreetLamp(33.5,  2.6, -48.1,  0,  1, { height: 6.2, armLen: 1.9, color: 0xffae52, coneRadius: 3.6, lightIntensity: 34, lightDistance: 28 });
+  addStreetLamp(43.8,  2.6, -34.0, -1,  0, { height: 6.0, armLen: 1.6, color: 0xffa23e, coneRadius: 3.4, withPointLight: false });
+  addStreetLamp(-30.0, 0.0, -48.1,  0,  1, { height: 6.5, armLen: 1.9, color: 0xffaa48, coneRadius: 3.7, lightIntensity: 34, lightDistance: 28 });
+  addStreetLamp(-42.5, 0.0, -15.8,  0, -1, { height: 6.0, armLen: 1.5, color: 0x56e0ff, coneRadius: 3.3, withPointLight: false });
+  addStreetLamp(-10.0, 2.2,  48.8,  0, -1, { height: 6.0, armLen: 1.8, color: 0xffae52, coneRadius: 3.5, withPointLight: false });
+  // Sunken CT Spawn Underpass ceiling spotlight mounted under Short A Skybridge (shining down into CT Spawn!)
+  addStreetLamp(15.5, -1.6, -21.5,  0,  0, { height: 3.82, armLen: 0, color: 0x70e8ff, coneRadius: 3.1, coneOpacity: 0.19, ceilingMount: true, lightIntensity: 26, lightDistance: 20 });
+
+  // =========================================================================
+  // 11. PLANAR REFLECTIONS ON WET ASPHALT ROADS (REFLECTS PLAYERS, WALLS & SIGNS)
+  // =========================================================================
+  const isMobile = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+  const reflRes = isMobile ? 320 : 512;
+
+  // Main ground-level wet road reflector built from the exact 10 flat y=0.0 strips (never covers sunken CT/Pit/Lower B!)
+  const mainRoadGeo = createMergedHorizontalRectsGeometry(flatRoadRects, 0.0);
+  const mainRoadReflector = new WetRoadReflector(mainRoadGeo, {
+    textureWidth: reflRes,
+    textureHeight: reflRes,
+    puddleMaskMap: mats.asphaltPbr.puddleMaskMap,
+    normalMap: mats.asphaltPbr.normalMap,
+    tileMeters: 6.0,
+    reflectionBoost: 0.90,
+    minCameraY: -0.35,
+    fogColor: 0x7d92a7,
+    fogNear: 56.0,
+    fogFar: 215.0
+  });
+  mainRoadReflector.position.y = 0.016;
+  mapGroup.add(mainRoadReflector);
+  world.reflectors.push(mainRoadReflector);
+
+  // Elevated Bombsite A wet deck planar reflector (active only when player is near/above Bombsite A)
+  const siteAGeo = createMergedHorizontalRectsGeometry([[15.2, 48.3, -48.3, -27.2]], 0.0);
+  const siteAReflector = new WetRoadReflector(siteAGeo, {
+    textureWidth: isMobile ? 256 : 512,
+    textureHeight: isMobile ? 256 : 512,
+    puddleMaskMap: mats.asphaltPbr.puddleMaskMap,
+    normalMap: mats.asphaltPbr.normalMap,
+    tileMeters: 5.0,
+    reflectionBoost: 0.74,
+    minCameraY: 1.5,
+    activeBounds: { minX: 4, maxX: 52, minZ: -52, maxZ: -10 },
+    fogColor: 0x7d92a7,
+    fogNear: 50.0,
+    fogFar: 195.0
+  });
+  siteAReflector.position.y = 2.616;
+  mapGroup.add(siteAReflector);
+  world.reflectors.push(siteAReflector);
+
+  // =========================================================================
+  // 12. FUTURISTIC OVERCAST DAYTIME CYBER-METROPOLIS SKYLINE!
   // =========================================================================
   const rng = makeRng(77112);
   const towerTex = createWadTexture(64, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#121826';
+    ctx.fillStyle = '#384659';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#1e2b42';
+    ctx.strokeStyle = '#4c5d73';
     ctx.lineWidth = 2;
     ctx.strokeRect(1, 1, w - 2, h - 2);
-    // Illuminated pixel skyscraper window grid
-    const winColors = ['#00f0ff', '#ff1e8a', '#ffe600', '#3a86ff', '#1b263b'];
+    const winColors = ['#8ed8f8', '#c6d8e8', '#ffcf78', '#5cc8ff', '#4b5c72'];
     for (let y = 6; y < h - 6; y += 6) {
       for (let x = 5; x < w - 5; x += 7) {
         const pick = rng();
-        ctx.fillStyle = pick > 0.42 ? winColors[Math.floor(rng() * 4)] : '#182235';
+        ctx.fillStyle = pick > 0.45 ? winColors[Math.floor(rng() * 4)] : '#2a3545';
         ctx.fillRect(x, y, 4, 3);
       }
     }
   }, 1, 2);
 
-  const towerMat = new THREE.MeshBasicMaterial({ map: towerTex });
-  const spireMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff1e8a, side: THREE.DoubleSide });
+  const towerMat = new THREE.MeshStandardMaterial({ map: towerTex, roughness: 0.55, metalness: 0.25 });
+  const spireMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x00f0ff).multiplyScalar(1.9), toneMapped: false });
+  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff208c).multiplyScalar(1.8), side: THREE.DoubleSide, toneMapped: false });
 
   const skyscrapers = [
     [-68, -66, 14, 58], [-32, -74, 16, 72], [8, -78, 18, 84], [46, -70, 15, 64], [74, -56, 14, 60],
@@ -1601,7 +2514,6 @@ export function buildDust2Map(scene) {
     bldg.position.set(tx, base + hTotal / 2, tz);
     mapGroup.add(bldg);
 
-    // Glowing roof trim & GoldSrc antenna spire
     const cap = new THREE.Mesh(new THREE.BoxGeometry(width + 0.8, 0.9, width + 0.8), spireMat);
     cap.position.set(tx, height + 0.45, tz);
     mapGroup.add(cap);
@@ -1611,8 +2523,7 @@ export function buildDust2Map(scene) {
     mapGroup.add(spire);
   }
 
-  // Elevated Panoramic Glass Sky-Bridges & Neon Monorail Tracks spanning between exterior skyscrapers!
-  const skybridgeMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.45 });
+  const skybridgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x00e5ff).multiplyScalar(1.4), transparent: true, opacity: 0.48, toneMapped: false });
   const bridges = [
     [0, 26, -74, 150, 2.2, 3.5],
     [0, 32, 74, 150, 2.2, 3.5],
@@ -1625,31 +2536,31 @@ export function buildDust2Map(scene) {
     mapGroup.add(br);
   }
 
-  // Colossal Orbital Holographic Halo Arch in the CS 1.2 Skybox!
   const halo = new THREE.Mesh(new THREE.TorusGeometry(92, 1.15, 8, 48), ringMat);
   halo.position.set(0, 36, -65);
   halo.rotation.x = 0.42;
   mapGroup.add(halo);
 
   // =========================================================================
-  // 11. CLASSIC CS 1.2 GOLDSRC CRISP LIGHTING & ATMOSPHERIC SKYBOX
+  // 13. OVERCAST RAINY DAYTIME LIGHTING, STORM CLOUDS, LIGHTNING & 3D RAIN
   // =========================================================================
-  // Crisp GoldSrc high-altitude twilight-azure cyber sky (bright enough that all textures, glass & players pop cleanly!)
-  scene.background = new THREE.Color(0x1b2d48);
-  scene.fog = new THREE.Fog(0x1b2d48, 85, 235);
+  // Bright overcast stormy daylight sky & misty horizon (crystal-clear combat visibility + moody rainy storm clouds!)
+  scene.background = new THREE.Color(0x7d92a7);
+  scene.fog = new THREE.Fog(0x7d92a7, 62, 232);
 
-  // GoldSrc-style balanced ambient radiosity + sharp directional sun keylight
-  const ambient = new THREE.AmbientLight(0xd6e6ff, 1.15);
+  // Strong, balanced overcast daylight radiosity so every corridor, shadow & player silhouette is effortlessly readable
+  const ambient = new THREE.AmbientLight(0xdce8f4, 1.38);
   scene.add(ambient);
 
-  const hemi = new THREE.HemisphereLight(0x9be8ff, 0x3b3348, 0.55);
+  const hemi = new THREE.HemisphereLight(0xd8e8f8, 0x5c6878, 1.15);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff4dc, 1.45);
+  // Diffused warm-white daylight breaking through storm clouds with soft PCFSoftShadowMap shadows
+  const sun = new THREE.DirectionalLight(0xfff4e0, 1.55);
   sun.position.set(34, 68, 28);
   sun.castShadow = true;
-  sun.shadow.mapSize.width = 2048;
-  sun.shadow.mapSize.height = 2048;
+  sun.shadow.mapSize.width = isMobile ? 1024 : 2048;
+  sun.shadow.mapSize.height = isMobile ? 1024 : 2048;
   sun.shadow.camera.near = 10;
   sun.shadow.camera.far = 175;
   const d = 58;
@@ -1658,19 +2569,58 @@ export function buildDust2Map(scene) {
   sun.shadow.camera.top = d;
   sun.shadow.camera.bottom = -d;
   sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.03;
   scene.add(sun);
+
+  // Procedural Overcast Storm Sky Dome + 3D Drifting Storm Clouds + Periodic Forked Sky Lightning!
+  world.stormSky = createStormSkyAndClouds(scene);
+  world.lightningSystem = createLightningSystem(scene, world.stormSky);
+
+  // 3D Falling Rain streaks surrounding camera
+  world.rainSystem = createRainSystem(scene, isMobile ? 850 : 1650);
+
+  // Validate that zero containers, crates, cars, or glass obstacles sit on ramps or float above ground
+  validateObstaclePlacement();
+  if (world.placementWarnings.length > 0) {
+    console.warn('[Dust2 Placement Audit]', world.placementWarnings);
+  }
 
   return world;
 }
 
+// Per-frame atmospheric animation (rain, drifting storm clouds, periodic sky lightning, volumetric beams, puddle ripples)
+export function updateDust2Atmosphere(world, camera, dt, timeSec = 0, onThunder = null) {
+  if (!world) return;
+  if (world.rainSystem && camera) {
+    world.rainSystem.update(camera, dt);
+  }
+  let flashLevel = 0;
+  if (world.lightningSystem) {
+    flashLevel = world.lightningSystem.update(dt, onThunder);
+  }
+  if (world.stormSky) {
+    world.stormSky.update(dt, timeSec, flashLevel);
+  }
+  if (world.volumetricMaterials) {
+    for (const mat of world.volumetricMaterials) {
+      if (mat.uniforms?.uTime) mat.uniforms.uTime.value = timeSec;
+    }
+  }
+  if (world.reflectors) {
+    for (const refl of world.reflectors) {
+      if (refl.material?.uniforms?.uTime) refl.material.uniforms.uTime.value = timeSec;
+    }
+  }
+}
+
 // =========================================================================
-// 12. AUTOMATIC DUAL-SENSOR FUTURISTIC DOORS: PROXIMITY, FX & COLLIDERS
+// 14. AUTOMATIC DUAL-SENSOR FUTURISTIC DOORS: PROXIMITY, FX & COLLIDERS
 // =========================================================================
 const DOOR_OPEN_RADIUS = 7.6;   // Triggers well in advance (~1.25s ahead at sprint speed)
 const DOOR_CLOSE_RADIUS = 8.6;  // Hysteresis margin so doors never chatter on boundary
 const DOOR_HOLD_SEC = 0.85;     // Hold open briefly after everyone exits sensor zone
-const COLOR_STANDBY_AMBER = new THREE.Color(0xff9c2a);
-const COLOR_ACTIVE_CYAN = new THREE.Color(0x00f0ff);
+const COLOR_STANDBY_AMBER = new THREE.Color(0xff9c2a).multiplyScalar(1.9);
+const COLOR_ACTIVE_CYAN = new THREE.Color(0x00f0ff).multiplyScalar(1.9);
 
 function easeOutCubic(t) {
   const c = Math.max(0, Math.min(1, t));

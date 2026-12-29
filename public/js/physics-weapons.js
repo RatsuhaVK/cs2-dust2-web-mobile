@@ -1446,11 +1446,70 @@ function moveAndCollideXZ(entity, bodyHeight, world, dt) {
   entity.z = Math.max(-50.5, Math.min(50.5, entity.z));
 }
 
-// Fast analytical Ray vs AABB + Ramps + Smoke intersection for bullets & bot vision
+// Fast 2D point-in-polygon test for shattered glass holes in pane local meters (u, v)
+function isPointInGlassHole(glassEl, origin, dir, tHit) {
+  if (!glassEl) return false;
+  if (glassEl.fullyDestroyed) return true;
+  if (!glassEl.holes || glassEl.holes.length === 0) return false;
+
+  // Intersect ray with the exact single-sheet center plane for pixel-accurate oblique shots
+  let tPlane = tHit;
+  if (glassEl.axis === 'z' && Math.abs(dir.z) > 1e-5) {
+    tPlane = (glassEl.planeCoord - origin.z) / dir.z;
+  } else if (glassEl.axis === 'x' && Math.abs(dir.x) > 1e-5) {
+    tPlane = (glassEl.planeCoord - origin.x) / dir.x;
+  } else if (glassEl.axis === 'y' && Math.abs(dir.y) > 1e-5) {
+    tPlane = (glassEl.planeCoord - origin.y) / dir.y;
+  }
+  if (tPlane < 0) tPlane = tHit;
+
+  const px = origin.x + dir.x * tPlane;
+  const py = origin.y + dir.y * tPlane;
+  const pz = origin.z + dir.z * tPlane;
+
+  let lu;
+  let lv;
+  if (glassEl.axis === 'z') {
+    lu = glassEl.facing === -1 ? (glassEl.uMax - px) : (px - glassEl.uMin);
+    lv = glassEl.vMax - py;
+  } else if (glassEl.axis === 'x') {
+    lu = glassEl.facing === -1 ? (pz - glassEl.uMin) : (glassEl.uMax - pz);
+    lv = glassEl.vMax - py;
+  } else {
+    lu = px - glassEl.uMin;
+    lv = pz - glassEl.vMin;
+  }
+
+  for (const hole of glassEl.holes) {
+    const poly = hole.polyM;
+    if (!poly || poly.length < 3) continue;
+    // Quick bounding-circle reject before polygon ray-crossing test
+    if (!hole.isFullShatter) {
+      const du = lu - hole.lu;
+      const dv = lv - hole.lv;
+      const maxR = hole.radiusM * 1.35;
+      if (du * du + dv * dv > maxR * maxR) continue;
+    }
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i].u;
+      const yi = poly[i].v;
+      const xj = poly[j].u;
+      const yj = poly[j].v;
+      const intersect = ((yi > lv) !== (yj > lv)) && (lu < ((xj - xi) * (lv - yi)) / ((yj - yi) || 1e-7) + xi);
+      if (intersect) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+
+// Fast analytical Ray vs AABB + Ramps + Smoke intersection for bullets & bot vision (supports shattered glass hole pass-through!)
 export function raycastWorld(origin, dir, maxDist, world, checkSmokes = false, activeSmokes = []) {
   let closestT = maxDist;
   let hitNormal = null;
   let hitTag = null;
+  let hitSolid = null;
 
   const invX = Math.abs(dir.x) > 1e-7 ? 1 / dir.x : 1e7;
   const invY = Math.abs(dir.y) > 1e-7 ? 1 / dir.y : 1e7;
@@ -1471,8 +1530,15 @@ export function raycastWorld(origin, dir, maxDist, world, checkSmokes = false, a
     if (tmax >= 0 && tmin <= tmax && tmin < closestT && tmax > 0.01) {
       const tHit = tmin >= 0 ? tmin : 0.01;
       if (tHit < closestT) {
+        if (s.glassId && world.glassById) {
+          const glassEl = world.glassById.get(s.glassId);
+          if (glassEl && isPointInGlassHole(glassEl, origin, dir, tHit)) {
+            continue; // Bullet / sightline passes cleanly right through the shattered hole in the glass!
+          }
+        }
         closestT = tHit;
         hitTag = s.tag || 'wall';
+        hitSolid = s;
         const hx = origin.x + dir.x * tHit;
         const hy = origin.y + dir.y * tHit;
         const hz = origin.z + dir.z * tHit;
@@ -1508,6 +1574,7 @@ export function raycastWorld(origin, dir, maxDist, world, checkSmokes = false, a
             closestT = t;
             hitTag = 'ramp';
             hitNormal = { x: 0, y: 1, z: 0 };
+            hitSolid = null;
           }
           break;
         }
@@ -1529,6 +1596,7 @@ export function raycastWorld(origin, dir, maxDist, world, checkSmokes = false, a
           closestT = proj;
           hitTag = 'smoke';
           hitNormal = { x: 0, y: 1, z: 0 };
+          hitSolid = null;
         }
       }
     }
@@ -1543,7 +1611,9 @@ export function raycastWorld(origin, dir, maxDist, world, checkSmokes = false, a
       z: origin.z + dir.z * closestT
     },
     normal: hitNormal || { x: 0, y: 1, z: 0 },
-    tag: hitTag
+    tag: hitTag,
+    solid: hitSolid,
+    glassId: hitSolid?.glassId || null
   };
 }
 

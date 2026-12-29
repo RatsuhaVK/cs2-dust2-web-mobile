@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cs12-dust2-rigged-v11';
+const CACHE_NAME = 'cs12-dust2-rigged-v14';
 const ASSETS = [
   '/',
   '/index.html',
@@ -8,11 +8,21 @@ const ASSETS = [
   '/vendor/addons/loaders/GLTFLoader.js',
   '/vendor/addons/utils/SkeletonUtils.js',
   '/vendor/addons/utils/BufferGeometryUtils.js',
+  '/vendor/addons/postprocessing/EffectComposer.js',
+  '/vendor/addons/postprocessing/RenderPass.js',
+  '/vendor/addons/postprocessing/UnrealBloomPass.js',
+  '/vendor/addons/postprocessing/ShaderPass.js',
+  '/vendor/addons/postprocessing/OutputPass.js',
+  '/vendor/addons/postprocessing/Pass.js',
+  '/vendor/addons/shaders/CopyShader.js',
+  '/vendor/addons/shaders/LuminosityHighPassShader.js',
+  '/vendor/addons/shaders/OutputShader.js',
   '/models/ct_swat.glb',
   '/models/t_soldier.glb',
   '/js/audio.js',
   '/js/physics-weapons.js',
   '/js/weapon-icons.js',
+  '/js/map-fx.js',
   '/js/map-dust2.js',
   '/js/models.js',
   '/js/bots.js',

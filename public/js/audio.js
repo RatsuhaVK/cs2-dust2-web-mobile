@@ -504,4 +504,81 @@ export class SoundEngine {
 
     this._playBuffer(this.foleyBuffers.magIn, now + (opening ? 0.02 : 0.44), 0.18 * att, 0.78);
   }
+
+  playThunder(intensity = 0.7) {
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running' || !this.brownBuffer || !this.whiteBuffer) return;
+    const now = this.ctx.currentTime;
+    const vol = Math.max(0.08, Math.min(0.42, intensity * 0.36));
+
+    // Distant rolling thunder rumble (lowpass brown noise swell + deep sub-bass decay)
+    const rumble = this.ctx.createBufferSource();
+    rumble.buffer = this.brownBuffer;
+    rumble.loop = true;
+    const lpf = this.ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(165, now);
+    lpf.frequency.exponentialRampToValueAtTime(48, now + 2.4);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.16);
+    gain.gain.exponentialRampToValueAtTime(vol * 0.55, now + 0.75);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 2.6);
+    rumble.connect(lpf).connect(gain).connect(this.masterGain);
+    rumble.start(now, Math.random() * 0.5, 2.7);
+
+    // Subtle crisp upper sky crack
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.whiteBuffer;
+    const bpf = this.ctx.createBiquadFilter();
+    bpf.type = 'bandpass';
+    bpf.frequency.setValueAtTime(480, now);
+    bpf.frequency.exponentialRampToValueAtTime(140, now + 0.55);
+    bpf.Q.value = 1.1;
+    const cGain = this.ctx.createGain();
+    cGain.gain.setValueAtTime(vol * 0.35, now);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+    crack.connect(bpf).connect(cGain).connect(this.masterGain);
+    crack.start(now, 0, 0.65);
+  }
+
+  playGlassBreak(shattered = false, dist = 0) {
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+    const d = Number.isFinite(dist) ? Math.max(0, dist) : 0;
+    if (d >= 48) return;
+    const norm = 1 - d / 48;
+    const att = Math.max(0.03, norm * norm);
+    const now = this.ctx.currentTime;
+
+    // Sharp crystalline crack snap
+    const snap = this.ctx.createBufferSource();
+    snap.buffer = this.whiteBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(shattered ? 4200 : 5400, now);
+    hp.Q.value = 1.6;
+    const gSnap = this.ctx.createGain();
+    gSnap.gain.setValueAtTime((shattered ? 0.36 : 0.20) * att, now);
+    gSnap.gain.exponentialRampToValueAtTime(0.001, now + (shattered ? 0.24 : 0.08));
+    snap.connect(hp).connect(gSnap).connect(this.masterGain);
+    snap.start(now, Math.random() * 0.2, shattered ? 0.26 : 0.09);
+
+    // Multi-shard cascading tinkle when a glass region shatters open!
+    if (shattered) {
+      const shards = 4;
+      for (let i = 0; i < shards; i++) {
+        const delay = 0.03 + i * 0.055 + Math.random() * 0.03;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.whiteBuffer;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(3200 + Math.random() * 3800, now + delay);
+        bp.Q.value = 5.5;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.16 * att * (1 - i * 0.16), now + delay);
+        g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.16);
+        src.connect(bp).connect(g).connect(this.masterGain);
+        src.start(now + delay, Math.random() * 0.3, 0.18);
+      }
+    }
+  }
 }
