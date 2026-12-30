@@ -41,6 +41,10 @@ flowchart LR
 | [public/js/map-dust2.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/map-dust2.js) | Геометрия `de_dust2`, батчинг статики (`mergeGeometries`), запечённый контактный AO + непрямой GI (`bakeVertexAoAndGi`), секторный PVS-куллинг (`updateDust2PvsCulling`), PBR-материалы, контейнеры, кибер-авто, неон, фонари, аудит расстановки, двери и коллауты |
 | [public/js/bots.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/bots.js) | ИИ ботов: 5 уровней сложности, автозакупка, граф из 34 вейпоинтов, бой, укрытия от дыма, работа с C4 |
 | [public/js/hud-editor.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/hud-editor.js) | Сенсорное управление (джойстик, тач-обзор) и интерактивный редактор позиций/размера/прозрачности кнопок |
+| [assets/arsenal/manifest.json](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/assets/arsenal/manifest.json) | Манифест 3D-пайплайна арсенала (`30` моделей, `.glb`, метры, ось `-Z`, сокеты/слоты, подвижные узлы, бюджеты `lod0_max_tris`, PBR-пресеты) |
+| [tools/arsenal/generate-arsenal.mjs](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/tools/arsenal/generate-arsenal.mjs) | Генератор 3D `.glb` арсенала на общем слое PBR ([materials.mjs](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/tools/arsenal/lib/materials.mjs)) и фасочных модулей ([modules.mjs](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/tools/arsenal/lib/modules.mjs)); экспорт в `assets/arsenal/glb/*.glb` (`npm run arsenal:all`) |
+| [tools/arsenal/verify-arsenal.mjs](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/tools/arsenal/verify-arsenal.mjs) | Геометрия-чекер `.glb` (bounds, ось `-Z`, нулевые/отрицательные скейлы, дубли имён, сокеты/слоты, подвижные узлы, PBR, бюджет tris → `assets/arsenal/verification-report.json`) |
+| [public/arsenal-preview.html](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/arsenal-preview.html) | 4-вьюпортная превью-сцена (`Ortho Side / Top / Front + 3/4 Hero`) с `RoomEnvironment` IBL, сокетами/слотами, анимацией узлов и Wireframe (`/arsenal-preview.html`) |
 
 ---
 

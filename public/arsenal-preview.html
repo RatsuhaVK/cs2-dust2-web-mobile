@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Arsenal Preview — Orthogonal + 3/4 Inspector (.glb)</title>
+  <link rel="icon" href="data:," />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three.module.js",
+      "three/addons/": "/vendor/addons/"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #14171c;
+      --panel: #1d222a;
+      --border: #2f3744;
+      --text: #e7ecf3;
+      --muted: #93a0b4;
+      --accent: #f5a623;
+      --ok: #38d39f;
+      --err: #ff5c6c;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      height: 52px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      gap: 12px;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+    .brand { font-weight: 700; letter-spacing: 0.04em; color: var(--accent); font-size: 14px; }
+    .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    select, button {
+      background: #12161b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button.active { border-color: var(--accent); color: var(--accent); }
+    .badge {
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(56, 211, 159, 0.14);
+      color: var(--ok);
+      border: 1px solid rgba(56, 211, 159, 0.35);
+    }
+    .badge.fail {
+      background: rgba(255, 92, 108, 0.14);
+      color: var(--err);
+      border-color: rgba(255, 92, 108, 0.4);
+    }
+    .meta { font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    .vp-label {
+      position: absolute;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(16, 20, 26, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 4px;
+      color: #c8d3e3;
+      pointer-events: none;
+    }
+    #lbl-side  { top: 10px; left: 10px; }
+    #lbl-top   { top: 10px; left: calc(50% + 10px); }
+    #lbl-front { top: calc(50% + 10px); left: 10px; }
+    #lbl-34    { top: calc(50% + 10px); left: calc(50% + 10px); color: var(--accent); border-color: rgba(245, 166, 35, 0.4); }
+    .cross-v {
+      position: absolute; top: 0; bottom: 0; left: 50%; width: 1px;
+      background: rgba(255, 255, 255, 0.12); pointer-events: none;
+    }
+    .cross-h {
+      position: absolute; left: 0; right: 0; top: 50%; height: 1px;
+      background: rgba(255, 255, 255, 0.12); pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">ARSENAL 3D PIPELINE · GLB INSPECTOR (-Z / METERS)</div>
+    <div class="controls">
+      <select id="weapon-select"></select>
+      <button id="btn-sockets" class="active" type="button">Sockets / Slots</button>
+      <button id="btn-action" type="button">Test Action</button>
+      <button id="btn-wire" type="button">Wireframe</button>
+      <span id="status-badge" class="badge">LOADING</span>
+      <span id="meta-info" class="meta"></span>
+    </div>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="preview-canvas"></canvas>
+    <div class="cross-v"></div>
+    <div class="cross-h"></div>
+    <div class="vp-label" id="lbl-side">ORTHO · SIDE (+X → -Z)</div>
+    <div class="vp-label" id="lbl-top">ORTHO · TOP (+Y PLAN)</div>
+    <div class="vp-label" id="lbl-front">ORTHO · FRONT (-Z MUZZLE)</div>
+    <div class="vp-label" id="lbl-34">PERSPECTIVE · 3/4 HERO</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const stage = document.getElementById('stage');
+    const canvas = document.getElementById('preview-canvas');
+    const select = document.getElementById('weapon-select');
+    const badge = document.getElementById('status-badge');
+    const metaInfo = document.getElementById('meta-info');
+    const btnSockets = document.getElementById('btn-sockets');
+    const btnAction = document.getElementById('btn-action');
+    const btnWire = document.getElementById('btn-wire');
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1b2028);
+
+    // Studio IBL environment so metallic PBR steel/gunmetal/brass/chamfers reflect crisp studio lightboxes
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.85;
+
+    // 3-point studio lighting + hemisphere fill for crisp metallic/chamfer readability
+    scene.add(new THREE.HemisphereLight(0xf4f8ff, 0x394150, 0.95));
+    const keyLight = new THREE.DirectionalLight(0xfff5e4, 1.9);
+    keyLight.position.set(2.5, 3.0, 2.0);
+    scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0xc8ddff, 1.15);
+    fillLight.position.set(-2.5, 1.5, -2.2);
+    scene.add(fillLight);
+    const rimLight = new THREE.DirectionalLight(0xffe7c2, 1.0);
+    rimLight.position.set(0.4, -2.0, -2.5);
+    scene.add(rimLight);
+
+    // Subtle metric reference grid on Y=0
+    const grid = new THREE.GridHelper(2.0, 20, 0x3c4758, 0x28303c);
+    grid.position.y = -0.25;
+    scene.add(grid);
+
+    const orthoSide = new THREE.OrthographicCamera(-0.5, 0.5, 0.3, -0.3, 0.01, 20);
+    const orthoTop = new THREE.OrthographicCamera(-0.5, 0.5, 0.3, -0.3, 0.01, 20);
+    const orthoFront = new THREE.OrthographicCamera(-0.5, 0.5, 0.3, -0.3, 0.01, 20);
+    const persp34 = new THREE.PerspectiveCamera(32, 16 / 9, 0.01, 20);
+
+    const loader = new GLTFLoader();
+    const manifest = await (await fetch('/assets/arsenal/manifest.json')).json();
+    let verifyMap = new Map();
+    try {
+      const rep = await (await fetch('/assets/arsenal/verification-report.json')).json();
+      verifyMap = new Map(rep.results.map((r) => [r.id, r]));
+    } catch (_) {}
+
+    for (const w of manifest.weapons) {
+      const opt = document.createElement('option');
+      opt.value = w.id;
+      opt.textContent = `${w.id} · ${w.name} [${w.category}]`;
+      select.appendChild(opt);
+    }
+
+    let currentRoot = null;
+    let gizmoGroup = null;
+    let articulated = {};
+    let restPos = new Map();
+    let restRot = new Map();
+    let currentCenter = new THREE.Vector3();
+    let currentSize = new THREE.Vector3(0.1, 0.2, 0.5);
+    let currentExtent = 0.5;
+    let showSockets = true;
+    let animateAction = false;
+    let showWire = false;
+
+    function buildSocketGizmos(root, extent) {
+      const g = new THREE.Group();
+      const rSock = Math.min(0.0085, Math.max(0.0036, extent * 0.014));
+      const rSlot = rSock * 1.15;
+      const sockGeo = new THREE.SphereGeometry(rSock, 10, 8);
+      const slotGeo = new THREE.OctahedronGeometry(rSlot, 0);
+      const sockMat = new THREE.MeshBasicMaterial({ color: 0x32e0ff });
+      const slotMat = new THREE.MeshBasicMaterial({ color: 0xffb830 });
+
+      root.traverse((o) => {
+        if (o.name.startsWith('socket_') || o.name.startsWith('slot_')) {
+          const isSlot = o.name.startsWith('slot_');
+          const m = new THREE.Mesh(isSlot ? slotGeo : sockGeo, isSlot ? slotMat : sockMat);
+          o.getWorldPosition(m.position);
+          g.add(m);
+        }
+      });
+      return g;
+    }
+
+    function applyWireframe(root, enabled) {
+      if (!root) return;
+      root.traverse((o) => {
+        if (o.isMesh && o.material) {
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) m.wireframe = enabled;
+        }
+      });
+    }
+
+    async function loadWeapon(id) {
+      const entry = manifest.weapons.find((w) => w.id === id) || manifest.weapons[0];
+      select.value = entry.id;
+
+      if (currentRoot) scene.remove(currentRoot);
+      if (gizmoGroup) scene.remove(gizmoGroup);
+
+      const gltf = await loader.loadAsync(`/assets/arsenal/glb/${entry.id}.glb`);
+      currentRoot = gltf.scene;
+      scene.add(currentRoot);
+      currentRoot.updateMatrixWorld(true);
+
+      const bb = new THREE.Box3().setFromObject(currentRoot);
+      bb.getCenter(currentCenter);
+      bb.getSize(currentSize);
+      currentExtent = Math.max(currentSize.x, currentSize.y, currentSize.z, 0.14);
+      grid.position.y = bb.min.y - 0.02;
+
+      articulated = {};
+      restPos.clear();
+      restRot.clear();
+      currentRoot.traverse((o) => {
+        if (o.name.startsWith('node_')) {
+          articulated[o.name] = o;
+          restPos.set(o.name, o.position.clone());
+          restRot.set(o.name, o.rotation.clone());
+        }
+      });
+
+      gizmoGroup = buildSocketGizmos(currentRoot, currentExtent);
+      gizmoGroup.visible = showSockets;
+      scene.add(gizmoGroup);
+      applyWireframe(currentRoot, showWire);
+
+      const rep = verifyMap.get(entry.id);
+      if (rep) {
+        badge.textContent = rep.ok ? `PASS · ${rep.tris}/${rep.lod0_max_tris} tris` : `FAIL`;
+        badge.className = rep.ok ? 'badge' : 'badge fail';
+        metaInfo.textContent = `${entry.category.toUpperCase()} | ${rep.bounds_m.size.join('×')} m | sockets: ${rep.sockets_verified} | articulated: ${rep.articulated_verified}`;
+      } else {
+        badge.textContent = 'LOADED';
+        metaInfo.textContent = `${entry.category.toUpperCase()} | ${currentSize.x.toFixed(2)}×${currentSize.y.toFixed(2)}×${currentSize.z.toFixed(2)} m`;
+      }
+
+      renderAll(0);
+      return { id: entry.id, ok: rep ? rep.ok : true, tris: rep?.tris || 0, articulated: Object.keys(articulated) };
+    }
+
+    let fixedActionPose = null;
+    function updateArticulation(tSec) {
+      if (!currentRoot) return;
+      const p = fixedActionPose !== null
+        ? fixedActionPose
+        : (animateAction ? (0.5 - 0.5 * Math.cos(tSec * 3.0)) : 0);
+      for (const [nm, node] of Object.entries(articulated)) {
+        const rp = restPos.get(nm);
+        const rr = restRot.get(nm);
+        if (!rp || !rr) continue;
+        node.position.copy(rp);
+        node.rotation.copy(rr);
+        if (nm === 'node_bolt_slide') node.position.z += p * 0.045;
+        else if (nm === 'node_magazine') node.position.y -= p * 0.085;
+        else if (nm === 'node_trigger') node.rotation.x += p * 0.38;
+        else if (nm === 'node_safety') node.rotation.x -= p * 0.65;
+        else if (nm === 'node_pin_lever') node.rotation.z -= p * 0.42;
+        else if (nm === 'node_visor') node.position.z -= p * 0.035;
+        else if (nm === 'node_keypad') node.position.y += p * 0.025;
+      }
+    }
+
+    function renderAll(tSec) {
+      const W = stage.clientWidth || 1280;
+      const H = stage.clientHeight || 720;
+      if (canvas.width !== W || canvas.height !== H) {
+        renderer.setSize(W, H, false);
+      }
+      updateArticulation(tSec);
+
+      const hw = Math.floor(W / 2);
+      const hh = Math.floor(H / 2);
+      const aspect = hw / Math.max(1, hh);
+
+      const fitOrtho = (cam, spanH, spanV) => {
+        const margin = 1.38;
+        const halfH = Math.max((spanV * 0.5) * margin, ((spanH * 0.5) * margin) / aspect, 0.055);
+        cam.left = -halfH * aspect;
+        cam.right = halfH * aspect;
+        cam.top = halfH;
+        cam.bottom = -halfH;
+        cam.updateProjectionMatrix();
+      };
+
+      const c = currentCenter;
+      const sx = currentSize.x;
+      const sy = currentSize.y;
+      const sz = currentSize.z;
+
+      // 1. Top-Left: Ortho Side (+X looking at -X, muzzle -Z points RIGHT)
+      fitOrtho(orthoSide, sz, sy);
+      orthoSide.position.set(c.x + 3.0, c.y, c.z);
+      orthoSide.up.set(0, 1, 0);
+      orthoSide.lookAt(c);
+
+      // 2. Top-Right: Ortho Top (+Y looking down, muzzle -Z also points RIGHT)
+      fitOrtho(orthoTop, sz, sx);
+      orthoTop.position.set(c.x, c.y + 3.0, c.z);
+      orthoTop.up.set(-1, 0, 0);
+      orthoTop.lookAt(c);
+
+      // 3. Bottom-Left: Ortho Front (-Z muzzle facing camera)
+      fitOrtho(orthoFront, sx, sy);
+      orthoFront.position.set(c.x, c.y, c.z - 3.0);
+      orthoFront.up.set(0, 1, 0);
+      orthoFront.lookAt(c);
+
+      // 4. Bottom-Right: Perspective 3/4 Hero
+      persp34.aspect = aspect;
+      persp34.updateProjectionMatrix();
+      const radius = currentSize.length() * 0.5;
+      const vFovRad = THREE.MathUtils.degToRad(persp34.fov);
+      const hFovRad = 2 * Math.atan(Math.tan(vFovRad * 0.5) * aspect);
+      const minFov = Math.min(vFovRad, hFovRad);
+      const dist = Math.max(radius / Math.sin(minFov * 0.5) * 1.12, 0.28);
+      persp34.position.set(c.x + dist * 0.68, c.y + dist * 0.34, c.z - dist * 0.65);
+      persp34.lookAt(c);
+
+      renderer.setScissorTest(true);
+      const views = [
+        { cam: orthoSide,  x: 0,  y: hh, w: hw,     h: H - hh },
+        { cam: orthoTop,   x: hw, y: hh, w: W - hw, h: H - hh },
+        { cam: orthoFront, x: 0,  y: 0,  w: hw,     h: hh     },
+        { cam: persp34,    x: hw, y: 0,  w: W - hw, h: hh     }
+      ];
+      for (const v of views) {
+        renderer.setViewport(v.x, v.y, v.w, v.h);
+        renderer.setScissor(v.x, v.y, v.w, v.h);
+        renderer.render(scene, v.cam);
+      }
+      renderer.setScissorTest(false);
+    }
+
+    select.addEventListener('change', () => loadWeapon(select.value));
+    btnSockets.addEventListener('click', () => {
+      showSockets = !showSockets;
+      btnSockets.classList.toggle('active', showSockets);
+      if (gizmoGroup) gizmoGroup.visible = showSockets;
+      renderAll(performance.now() * 0.001);
+    });
+    btnAction.addEventListener('click', () => {
+      fixedActionPose = null;
+      animateAction = !animateAction;
+      btnAction.classList.toggle('active', animateAction);
+    });
+    btnWire.addEventListener('click', () => {
+      showWire = !showWire;
+      btnWire.classList.toggle('active', showWire);
+      applyWireframe(currentRoot, showWire);
+      renderAll(performance.now() * 0.001);
+    });
+    window.addEventListener('resize', () => renderAll(performance.now() * 0.001));
+
+    window.arsenalPreview = {
+      loadWeapon,
+      setOptions: ({ sockets, action, wireframe, pose } = {}) => {
+        if (typeof sockets === 'boolean') {
+          showSockets = sockets;
+          btnSockets.classList.toggle('active', showSockets);
+          if (gizmoGroup) gizmoGroup.visible = showSockets;
+        }
+        if (typeof pose === 'number') {
+          fixedActionPose = pose;
+          animateAction = false;
+          btnAction.classList.toggle('active', pose > 0);
+        } else if (typeof action === 'boolean') {
+          fixedActionPose = null;
+          animateAction = action;
+          btnAction.classList.toggle('active', animateAction);
+        }
+        if (typeof wireframe === 'boolean') {
+          showWire = wireframe;
+          btnWire.classList.toggle('active', showWire);
+          applyWireframe(currentRoot, showWire);
+        }
+        renderAll(animateAction ? 1.05 : 0);
+      },
+      manifest
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    await loadWeapon(params.get('weapon') || 'ak47');
+
+    function tick(now) {
+      if (animateAction && fixedActionPose === null) renderAll(now * 0.001);
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

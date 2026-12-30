@@ -22,8 +22,9 @@ app.get('/vendor/three.module.js', (_req, res) => {
   res.sendFile(path.join(__dirname, 'node_modules', 'three', 'build', 'three.module.min.js'));
 });
 app.use('/vendor/addons', express.static(path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm')));
-// Serve single-source-of-truth rigged character .glb assets directly from assets/characters/ (zero duplication!)
+// Serve single-source-of-truth rigged character & arsenal .glb assets directly from assets/ (zero duplication!)
 app.use('/assets/characters', express.static(path.join(__dirname, 'assets', 'characters'), { maxAge: '7d' }));
+app.use('/assets/arsenal', express.static(path.join(__dirname, 'assets', 'arsenal'), { maxAge: '1h' }));
 
 // Helper to extract client network fingerprint so devices on the same Wi-Fi hotspot discover each other automatically
 function getNetworkKey(req) {

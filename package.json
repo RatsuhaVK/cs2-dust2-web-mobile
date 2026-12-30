@@ -5,7 +5,10 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "lan": "LAN=1 node server.js"
+    "lan": "LAN=1 node server.js",
+    "arsenal:build": "node tools/arsenal/generate-arsenal.mjs",
+    "arsenal:verify": "node tools/arsenal/verify-arsenal.mjs",
+    "arsenal:all": "npm run arsenal:build && npm run arsenal:verify"
   },
   "dependencies": {
     "express": "^4.21.2",

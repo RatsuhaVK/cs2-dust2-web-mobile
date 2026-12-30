@@ -1,0 +1,426 @@
+{
+  "generated_at": "2026-12-30T00:45:56.865Z",
+  "count": 30,
+  "assets": [
+    {
+      "id": "glock",
+      "category": "pistol",
+      "file": "assets/arsenal/glb/glock.glb",
+      "bytes": 128636,
+      "tris": 1512,
+      "lod0_max_tris": 3200,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.038,
+        "height_y": 0.162,
+        "length_z": 0.222
+      }
+    },
+    {
+      "id": "usps",
+      "category": "pistol",
+      "file": "assets/arsenal/glb/usps.glb",
+      "bytes": 137920,
+      "tris": 1772,
+      "lod0_max_tris": 3400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.039,
+        "height_y": 0.162,
+        "length_z": 0.397
+      }
+    },
+    {
+      "id": "p228",
+      "category": "pistol",
+      "file": "assets/arsenal/glb/p228.glb",
+      "bytes": 126768,
+      "tris": 1468,
+      "lod0_max_tris": 3200,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.038,
+        "height_y": 0.162,
+        "length_z": 0.206
+      }
+    },
+    {
+      "id": "deagle",
+      "category": "pistol",
+      "file": "assets/arsenal/glb/deagle.glb",
+      "bytes": 135828,
+      "tris": 1608,
+      "lod0_max_tris": 3400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.045,
+        "height_y": 0.167,
+        "length_z": 0.285
+      }
+    },
+    {
+      "id": "elite",
+      "category": "pistol",
+      "file": "assets/arsenal/glb/elite.glb",
+      "bytes": 127032,
+      "tris": 1468,
+      "lod0_max_tris": 3200,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.038,
+        "height_y": 0.161,
+        "length_z": 0.245
+      }
+    },
+    {
+      "id": "fiveseven",
+      "category": "pistol",
+      "file": "assets/arsenal/glb/fiveseven.glb",
+      "bytes": 128868,
+      "tris": 1512,
+      "lod0_max_tris": 3200,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.038,
+        "height_y": 0.162,
+        "length_z": 0.229
+      }
+    },
+    {
+      "id": "m3",
+      "category": "shotgun",
+      "file": "assets/arsenal/glb/m3.glb",
+      "bytes": 153032,
+      "tris": 2488,
+      "lod0_max_tris": 4400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.068,
+        "height_y": 0.164,
+        "length_z": 1
+      }
+    },
+    {
+      "id": "xm1014",
+      "category": "shotgun",
+      "file": "assets/arsenal/glb/xm1014.glb",
+      "bytes": 192588,
+      "tris": 3016,
+      "lod0_max_tris": 4600,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.068,
+        "height_y": 0.197,
+        "length_z": 0.989
+      }
+    },
+    {
+      "id": "mac10",
+      "category": "smg",
+      "file": "assets/arsenal/glb/mac10.glb",
+      "bytes": 159464,
+      "tris": 1760,
+      "lod0_max_tris": 3800,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.071,
+        "height_y": 0.265,
+        "length_z": 0.43
+      }
+    },
+    {
+      "id": "tmp",
+      "category": "smg",
+      "file": "assets/arsenal/glb/tmp.glb",
+      "bytes": 161092,
+      "tris": 2028,
+      "lod0_max_tris": 4000,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.071,
+        "height_y": 0.262,
+        "length_z": 0.459
+      }
+    },
+    {
+      "id": "mp5",
+      "category": "smg",
+      "file": "assets/arsenal/glb/mp5.glb",
+      "bytes": 182288,
+      "tris": 2080,
+      "lod0_max_tris": 4400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.071,
+        "height_y": 0.286,
+        "length_z": 0.745
+      }
+    },
+    {
+      "id": "ump45",
+      "category": "smg",
+      "file": "assets/arsenal/glb/ump45.glb",
+      "bytes": 195804,
+      "tris": 2100,
+      "lod0_max_tris": 4400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.071,
+        "height_y": 0.285,
+        "length_z": 0.785
+      }
+    },
+    {
+      "id": "p90",
+      "category": "smg",
+      "file": "assets/arsenal/glb/p90.glb",
+      "bytes": 148712,
+      "tris": 1680,
+      "lod0_max_tris": 4500,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.071,
+        "height_y": 0.211,
+        "length_z": 0.524
+      }
+    },
+    {
+      "id": "galil",
+      "category": "rifle",
+      "file": "assets/arsenal/glb/galil.glb",
+      "bytes": 213876,
+      "tris": 2204,
+      "lod0_max_tris": 5200,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.073,
+        "height_y": 0.291,
+        "length_z": 1.043
+      }
+    },
+    {
+      "id": "famas",
+      "category": "rifle",
+      "file": "assets/arsenal/glb/famas.glb",
+      "bytes": 186000,
+      "tris": 2000,
+      "lod0_max_tris": 5200,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.079,
+        "height_y": 0.301,
+        "length_z": 0.754
+      }
+    },
+    {
+      "id": "ak47",
+      "category": "rifle",
+      "file": "assets/arsenal/glb/ak47.glb",
+      "bytes": 200524,
+      "tris": 2084,
+      "lod0_max_tris": 5400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.073,
+        "height_y": 0.291,
+        "length_z": 1.06
+      }
+    },
+    {
+      "id": "m4a1s",
+      "category": "rifle",
+      "file": "assets/arsenal/glb/m4a1s.glb",
+      "bytes": 243812,
+      "tris": 3116,
+      "lod0_max_tris": 5600,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.074,
+        "height_y": 0.293,
+        "length_z": 1.106
+      }
+    },
+    {
+      "id": "sg552",
+      "category": "rifle",
+      "file": "assets/arsenal/glb/sg552.glb",
+      "bytes": 221768,
+      "tris": 2912,
+      "lod0_max_tris": 5400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.073,
+        "height_y": 0.308,
+        "length_z": 0.973
+      }
+    },
+    {
+      "id": "aug",
+      "category": "rifle",
+      "file": "assets/arsenal/glb/aug.glb",
+      "bytes": 182408,
+      "tris": 2512,
+      "lod0_max_tris": 5400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.073,
+        "height_y": 0.308,
+        "length_z": 0.832
+      }
+    },
+    {
+      "id": "ssg08",
+      "category": "sniper",
+      "file": "assets/arsenal/glb/ssg08.glb",
+      "bytes": 206284,
+      "tris": 2928,
+      "lod0_max_tris": 5400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.089,
+        "height_y": 0.235,
+        "length_z": 1.216
+      }
+    },
+    {
+      "id": "awp",
+      "category": "sniper",
+      "file": "assets/arsenal/glb/awp.glb",
+      "bytes": 230100,
+      "tris": 3232,
+      "lod0_max_tris": 5800,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.095,
+        "height_y": 0.257,
+        "length_z": 1.404
+      }
+    },
+    {
+      "id": "sg550",
+      "category": "sniper",
+      "file": "assets/arsenal/glb/sg550.glb",
+      "bytes": 228204,
+      "tris": 3072,
+      "lod0_max_tris": 5600,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.079,
+        "height_y": 0.253,
+        "length_z": 1.254
+      }
+    },
+    {
+      "id": "g3sg1",
+      "category": "sniper",
+      "file": "assets/arsenal/glb/g3sg1.glb",
+      "bytes": 228168,
+      "tris": 3072,
+      "lod0_max_tris": 5600,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.079,
+        "height_y": 0.253,
+        "length_z": 1.254
+      }
+    },
+    {
+      "id": "m249",
+      "category": "lmg",
+      "file": "assets/arsenal/glb/m249.glb",
+      "bytes": 256824,
+      "tris": 3064,
+      "lod0_max_tris": 6400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.125,
+        "height_y": 0.247,
+        "length_z": 1.195
+      }
+    },
+    {
+      "id": "knife",
+      "category": "melee",
+      "file": "assets/arsenal/glb/knife.glb",
+      "bytes": 65400,
+      "tris": 576,
+      "lod0_max_tris": 2200,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.028,
+        "height_y": 0.062,
+        "length_z": 0.317
+      }
+    },
+    {
+      "id": "shield",
+      "category": "tactical",
+      "file": "assets/arsenal/glb/shield.glb",
+      "bytes": 65300,
+      "tris": 640,
+      "lod0_max_tris": 2800,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.54,
+        "height_y": 0.883,
+        "length_z": 0.082
+      }
+    },
+    {
+      "id": "he",
+      "category": "explosive",
+      "file": "assets/arsenal/glb/he.glb",
+      "bytes": 39836,
+      "tris": 924,
+      "lod0_max_tris": 2400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.08,
+        "height_y": 0.121,
+        "length_z": 0.089
+      }
+    },
+    {
+      "id": "flash",
+      "category": "explosive",
+      "file": "assets/arsenal/glb/flash.glb",
+      "bytes": 36552,
+      "tris": 796,
+      "lod0_max_tris": 2400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.066,
+        "height_y": 0.162,
+        "length_z": 0.081
+      }
+    },
+    {
+      "id": "smoke",
+      "category": "explosive",
+      "file": "assets/arsenal/glb/smoke.glb",
+      "bytes": 36524,
+      "tris": 796,
+      "lod0_max_tris": 2400,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.07,
+        "height_y": 0.167,
+        "length_z": 0.083
+      }
+    },
+    {
+      "id": "c4",
+      "category": "explosive",
+      "file": "assets/arsenal/glb/c4.glb",
+      "bytes": 49884,
+      "tris": 644,
+      "lod0_max_tris": 2600,
+      "within_budget": true,
+      "bbox_m": {
+        "width_x": 0.18,
+        "height_y": 0.11,
+        "length_z": 0.23
+      }
+    }
+  ]
+}

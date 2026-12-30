@@ -1,0 +1,676 @@
+{
+  "schema_version": "1.0.0",
+  "conventions": {
+    "format": "glb",
+    "units": "meters",
+    "forward_axis": "-Z",
+    "up_axis": "+Y",
+    "right_axis": "+X",
+    "pivot": "grip_origin_0_0_0",
+    "output_dir": "assets/arsenal/glb"
+  },
+  "material_presets": {
+    "ak_wood_blued": {
+      "receiver": "bluedSteel",
+      "barrel": "parkerizedSteel",
+      "furniture": "laminatedWood",
+      "grip": "bakeliteGrip",
+      "accent": "gunmetal",
+      "magazine": "bluedSteel"
+    },
+    "tactical_matte_black": {
+      "receiver": "matteAnodized",
+      "barrel": "parkerizedSteel",
+      "furniture": "mattePolymer",
+      "grip": "rubberGrip",
+      "accent": "gunmetal",
+      "magazine": "matteAnodized"
+    },
+    "stainless_chrome": {
+      "receiver": "chromeSlide",
+      "barrel": "parkerizedSteel",
+      "furniture": "mattePolymer",
+      "grip": "rubberGrip",
+      "accent": "gunmetal",
+      "magazine": "bluedSteel"
+    },
+    "od_polymer_steel": {
+      "receiver": "gunmetal",
+      "barrel": "parkerizedSteel",
+      "furniture": "odPolymer",
+      "grip": "rubberGrip",
+      "accent": "matteAnodized",
+      "magazine": "mattePolymer"
+    },
+    "tan_polymer_steel": {
+      "receiver": "matteAnodized",
+      "barrel": "parkerizedSteel",
+      "furniture": "tanPolymer",
+      "grip": "rubberGrip",
+      "accent": "gunmetal",
+      "magazine": "amberPoly"
+    },
+    "walnut_shotgun": {
+      "receiver": "bluedSteel",
+      "barrel": "parkerizedSteel",
+      "furniture": "walnutWood",
+      "grip": "walnutWood",
+      "accent": "gunmetal",
+      "magazine": "parkerizedSteel"
+    },
+    "lmg_ordnance": {
+      "receiver": "parkerizedSteel",
+      "barrel": "bluedSteel",
+      "furniture": "mattePolymer",
+      "grip": "rubberGrip",
+      "accent": "brassShell",
+      "magazine": "odPolymer"
+    },
+    "titanium_blade": {
+      "receiver": "bladeSteel",
+      "barrel": "chromeSlide",
+      "furniture": "mattePolymer",
+      "grip": "rubberGrip",
+      "accent": "gunmetal",
+      "magazine": "mattePolymer"
+    },
+    "ballistic_shield": {
+      "receiver": "shieldComposite",
+      "barrel": "matteAnodized",
+      "furniture": "ballisticGlass",
+      "grip": "rubberGrip",
+      "accent": "ctNavyBand",
+      "magazine": "matteAnodized"
+    },
+    "grenade_he": {
+      "receiver": "ordnanceOlive",
+      "barrel": "chromeSlide",
+      "furniture": "ordnanceOlive",
+      "grip": "matteAnodized",
+      "accent": "brassShell",
+      "magazine": "ordnanceOlive"
+    },
+    "grenade_flash": {
+      "receiver": "flashAlloy",
+      "barrel": "chromeSlide",
+      "furniture": "flashAlloy",
+      "grip": "matteAnodized",
+      "accent": "ctNavyBand",
+      "magazine": "flashAlloy"
+    },
+    "grenade_smoke": {
+      "receiver": "smokeSlate",
+      "barrel": "chromeSlide",
+      "furniture": "smokeSlate",
+      "grip": "matteAnodized",
+      "accent": "gunmetal",
+      "magazine": "smokeSlate"
+    },
+    "c4_ordnance": {
+      "receiver": "c4Explosive",
+      "barrel": "mattePolymer",
+      "furniture": "c4Display",
+      "grip": "rubberGrip",
+      "accent": "c4RedLed",
+      "magazine": "matteAnodized"
+    }
+  },
+  "weapons": [
+    {
+      "id": "glock",
+      "name": "9x19mm Sidearm (Glock 18)",
+      "category": "pistol",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 0.21, "height_m": 0.145, "width_m": 0.036 },
+      "lod_budget": { "lod0_max_tris": 3200, "lod1_max_tris": 1400 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.019, -0.185],
+        "socket_eject": [0.018, 0.025, -0.075],
+        "socket_grip_r": [0, -0.048, 0.005],
+        "socket_grip_l": [-0.016, -0.050, -0.010],
+        "slot_optic": [0, 0.036, -0.045],
+        "slot_muzzle_attach": [0, 0.019, -0.185],
+        "slot_underbarrel": [0, -0.010, -0.135]
+      },
+      "spec": { "slideLen": 0.195, "slideH": 0.034, "slideW": 0.032, "gripAngle": -0.24, "hasUnderRail": true }
+    },
+    {
+      "id": "usps",
+      "name": "K&M .45 Tactical (USP-S)",
+      "category": "pistol",
+      "material_preset": "stainless_chrome",
+      "dimensions": { "length_m": 0.39, "height_m": 0.148, "width_m": 0.038 },
+      "lod_budget": { "lod0_max_tris": 3400, "lod1_max_tris": 1500 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.019, -0.375],
+        "socket_eject": [0.018, 0.026, -0.078],
+        "socket_grip_r": [0, -0.048, 0.005],
+        "socket_grip_l": [-0.016, -0.050, -0.010],
+        "slot_optic": [0, 0.037, -0.045],
+        "slot_muzzle_attach": [0, 0.019, -0.195],
+        "slot_underbarrel": [0, -0.010, -0.140]
+      },
+      "spec": { "slideLen": 0.205, "slideH": 0.035, "slideW": 0.033, "gripAngle": -0.22, "suppressorLen": 0.175, "hasUnderRail": true }
+    },
+    {
+      "id": "p228",
+      "name": "228 Compact (P228)",
+      "category": "pistol",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 0.185, "height_m": 0.142, "width_m": 0.036 },
+      "lod_budget": { "lod0_max_tris": 3200, "lod1_max_tris": 1400 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.018, -0.168],
+        "socket_eject": [0.018, 0.024, -0.068],
+        "socket_grip_r": [0, -0.046, 0.005],
+        "socket_grip_l": [-0.016, -0.048, -0.010],
+        "slot_optic": [0, 0.035, -0.042],
+        "slot_muzzle_attach": [0, 0.018, -0.168],
+        "slot_underbarrel": [0, -0.009, -0.120]
+      },
+      "spec": { "slideLen": 0.180, "slideH": 0.034, "slideW": 0.032, "gripAngle": -0.21, "hasHammer": true }
+    },
+    {
+      "id": "deagle",
+      "name": "Night Hawk .50C (Desert Eagle)",
+      "category": "pistol",
+      "material_preset": "stainless_chrome",
+      "dimensions": { "length_m": 0.275, "height_m": 0.162, "width_m": 0.042 },
+      "lod_budget": { "lod0_max_tris": 3400, "lod1_max_tris": 1500 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.023, -0.255],
+        "socket_eject": [0.021, 0.030, -0.095],
+        "socket_grip_r": [0, -0.052, 0.006],
+        "socket_grip_l": [-0.018, -0.054, -0.012],
+        "slot_optic": [0, 0.043, -0.145],
+        "slot_muzzle_attach": [0, 0.023, -0.255],
+        "slot_underbarrel": [0, -0.012, -0.185]
+      },
+      "spec": { "slideLen": 0.262, "slideH": 0.042, "slideW": 0.038, "gripAngle": -0.25, "heavyFrame": true, "hasHammer": true, "hasTopRail": true }
+    },
+    {
+      "id": "elite",
+      "name": ".40 Dual Elites (Beretta 92G)",
+      "category": "pistol",
+      "material_preset": "stainless_chrome",
+      "dimensions": { "length_m": 0.225, "height_m": 0.145, "width_m": 0.038 },
+      "lod_budget": { "lod0_max_tris": 3200, "lod1_max_tris": 1400 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.019, -0.210],
+        "socket_eject": [0.018, 0.026, -0.082],
+        "socket_grip_r": [0, -0.048, 0.005],
+        "socket_grip_l": [-0.016, -0.050, -0.010],
+        "slot_optic": [0, 0.036, -0.048],
+        "slot_muzzle_attach": [0, 0.019, -0.210],
+        "slot_underbarrel": [0, -0.010, -0.145]
+      },
+      "spec": { "slideLen": 0.205, "slideH": 0.033, "slideW": 0.032, "gripAngle": -0.20, "exposedBarrel": 0.024, "hasHammer": true }
+    },
+    {
+      "id": "fiveseven",
+      "name": "ES Five-Seven (Five-SeveN)",
+      "category": "pistol",
+      "material_preset": "od_polymer_steel",
+      "dimensions": { "length_m": 0.215, "height_m": 0.145, "width_m": 0.036 },
+      "lod_budget": { "lod0_max_tris": 3200, "lod1_max_tris": 1400 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.018, -0.195],
+        "socket_eject": [0.018, 0.025, -0.075],
+        "socket_grip_r": [0, -0.048, 0.005],
+        "socket_grip_l": [-0.016, -0.050, -0.010],
+        "slot_optic": [0, 0.036, -0.045],
+        "slot_muzzle_attach": [0, 0.018, -0.195],
+        "slot_underbarrel": [0, -0.010, -0.140]
+      },
+      "spec": { "slideLen": 0.205, "slideH": 0.034, "slideW": 0.032, "gripAngle": -0.21, "hasUnderRail": true }
+    },
+    {
+      "id": "m3",
+      "name": "Leone 12 Gauge Super (Benelli M3)",
+      "category": "shotgun",
+      "material_preset": "walnut_shotgun",
+      "dimensions": { "length_m": 1.02, "height_m": 0.19, "width_m": 0.056 },
+      "lod_budget": { "lod0_max_tris": 4400, "lod1_max_tris": 1800 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.026, -0.720],
+        "socket_eject": [0.028, 0.018, -0.105],
+        "socket_grip_r": [0, -0.045, 0.030],
+        "socket_grip_l": [0, -0.010, -0.370],
+        "slot_optic": [0, 0.046, -0.100],
+        "slot_muzzle_attach": [0, 0.026, -0.720],
+        "slot_underbarrel": [0, -0.026, -0.520],
+        "slot_stock": [0, -0.012, 0.065]
+      },
+      "spec": { "recLen": 0.28, "barrelLen": 0.49, "tubeLen": 0.45, "pumpZ": -0.37, "stockType": "traditional" }
+    },
+    {
+      "id": "xm1014",
+      "name": "Leone YG1265 Auto Shotgun (XM1014)",
+      "category": "shotgun",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 0.98, "height_m": 0.21, "width_m": 0.058 },
+      "lod_budget": { "lod0_max_tris": 4600, "lod1_max_tris": 1900 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.026, -0.695],
+        "socket_eject": [0.028, 0.018, -0.100],
+        "socket_grip_r": [0, -0.068, 0.015],
+        "socket_grip_l": [0, -0.008, -0.350],
+        "slot_optic": [0, 0.048, -0.100],
+        "slot_muzzle_attach": [0, 0.026, -0.695],
+        "slot_underbarrel": [0, -0.028, -0.500],
+        "slot_stock": [0, -0.008, 0.065]
+      },
+      "spec": { "recLen": 0.28, "barrelLen": 0.47, "tubeLen": 0.44, "pumpZ": -0.35, "stockType": "tactical_pistol", "hasTopRail": true }
+    },
+    {
+      "id": "mac10",
+      "name": "Ingram MAC-10",
+      "category": "smg",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 0.36, "height_m": 0.25, "width_m": 0.050 },
+      "lod_budget": { "lod0_max_tris": 3800, "lod1_max_tris": 1600 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.018, -0.275],
+        "socket_eject": [0.025, 0.022, -0.090],
+        "socket_grip_r": [0, -0.068, -0.015],
+        "socket_grip_l": [0, -0.045, -0.185],
+        "slot_optic": [0, 0.054, -0.095],
+        "slot_muzzle_attach": [0, 0.018, -0.275],
+        "slot_underbarrel": [0, -0.022, -0.195],
+        "slot_stock": [0, 0.010, 0.045]
+      },
+      "spec": { "recLen": 0.24, "recH": 0.068, "barrelLen": 0.075, "magStyle": "in_grip", "stockType": "wire", "hasStrap": true }
+    },
+    {
+      "id": "tmp",
+      "name": "Schmidt Machine Pistol (TMP)",
+      "category": "smg",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 0.45, "height_m": 0.23, "width_m": 0.048 },
+      "lod_budget": { "lod0_max_tris": 4000, "lod1_max_tris": 1700 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.018, -0.405],
+        "socket_eject": [0.024, 0.022, -0.085],
+        "socket_grip_r": [0, -0.066, -0.015],
+        "socket_grip_l": [0, -0.052, -0.180],
+        "slot_optic": [0, 0.052, -0.105],
+        "slot_muzzle_attach": [0, 0.018, -0.215],
+        "slot_underbarrel": [0, -0.024, -0.180]
+      },
+      "spec": { "recLen": 0.23, "recH": 0.062, "barrelLen": 0.04, "suppressorLen": 0.185, "magStyle": "in_grip", "hasForegrip": true, "hasTopRail": true }
+    },
+    {
+      "id": "mp5",
+      "name": "K&M Sub-Machine Gun (MP5)",
+      "category": "smg",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 0.72, "height_m": 0.25, "width_m": 0.054 },
+      "lod_budget": { "lod0_max_tris": 4400, "lod1_max_tris": 1900 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.014, -0.495],
+        "socket_eject": [0.026, 0.020, -0.105],
+        "socket_grip_r": [0, -0.068, 0.015],
+        "socket_grip_l": [0, -0.014, -0.310],
+        "slot_optic": [0, 0.052, -0.100],
+        "slot_muzzle_attach": [0, 0.014, -0.495],
+        "slot_underbarrel": [0, -0.028, -0.330],
+        "slot_stock": [0, 0.004, 0.065]
+      },
+      "spec": { "recLen": 0.27, "recH": 0.068, "handguardLen": 0.18, "barrelLen": 0.11, "magStyle": "curved_smg", "stockType": "collapsible", "hasTopRail": true }
+    },
+    {
+      "id": "ump45",
+      "name": "K&M UMP45",
+      "category": "smg",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 0.69, "height_m": 0.27, "width_m": 0.056 },
+      "lod_budget": { "lod0_max_tris": 4400, "lod1_max_tris": 1900 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.014, -0.425],
+        "socket_eject": [0.027, 0.022, -0.100],
+        "socket_grip_r": [0, -0.070, 0.015],
+        "socket_grip_l": [0, -0.016, -0.275],
+        "slot_optic": [0, 0.056, -0.110],
+        "slot_muzzle_attach": [0, 0.014, -0.425],
+        "slot_underbarrel": [0, -0.032, -0.280],
+        "slot_stock": [0, 0.004, 0.065]
+      },
+      "spec": { "recLen": 0.32, "recH": 0.078, "handguardLen": 0.14, "barrelLen": 0.11, "magStyle": "straight_smg", "stockType": "folding", "hasTopRail": true }
+    },
+    {
+      "id": "p90",
+      "name": "ES C90 (FN P90)",
+      "category": "smg",
+      "material_preset": "tan_polymer_steel",
+      "dimensions": { "length_m": 0.52, "height_m": 0.21, "width_m": 0.058 },
+      "lod_budget": { "lod0_max_tris": 4500, "lod1_max_tris": 1900 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.012, -0.340],
+        "socket_eject": [0, -0.055, 0.075],
+        "socket_grip_r": [0, -0.056, 0.015],
+        "socket_grip_l": [0, -0.056, -0.165],
+        "slot_optic": [0, 0.090, -0.155],
+        "slot_muzzle_attach": [0, 0.012, -0.340],
+        "slot_underbarrel": [0, -0.050, -0.230]
+      },
+      "spec": { "recLen": 0.44, "recH": 0.092, "barrelLen": 0.08, "magStyle": "top_p90", "stockType": "bullpup", "hasTopRail": true }
+    },
+    {
+      "id": "galil",
+      "name": "IDF Defender (Galil)",
+      "category": "rifle",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 0.94, "height_m": 0.27, "width_m": 0.060 },
+      "lod_budget": { "lod0_max_tris": 5200, "lod1_max_tris": 2200 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.016, -0.680],
+        "socket_eject": [0.028, 0.022, -0.105],
+        "socket_grip_r": [0, -0.074, 0.025],
+        "socket_grip_l": [0, -0.012, -0.345],
+        "slot_optic": [0, 0.054, -0.110],
+        "slot_muzzle_attach": [0, 0.016, -0.680],
+        "slot_underbarrel": [0, -0.032, -0.380],
+        "slot_stock": [0, -0.008, 0.075]
+      },
+      "spec": { "recLen": 0.30, "handguardLen": 0.24, "barrelLen": 0.24, "gasTube": true, "magStyle": "curved_rifle", "stockType": "folding_skeleton", "muzzleBrake": true }
+    },
+    {
+      "id": "famas",
+      "name": "Clarion 5.56 (FAMAS F1)",
+      "category": "rifle",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 0.78, "height_m": 0.28, "width_m": 0.062 },
+      "lod_budget": { "lod0_max_tris": 5200, "lod1_max_tris": 2200 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.018, -0.525],
+        "socket_eject": [0.028, 0.022, 0.125],
+        "socket_grip_r": [0, -0.074, -0.010],
+        "socket_grip_l": [0, -0.022, -0.230],
+        "slot_optic": [0, 0.110, -0.085],
+        "slot_muzzle_attach": [0, 0.018, -0.525],
+        "slot_underbarrel": [0, -0.036, -0.295]
+      },
+      "spec": { "recLen": 0.56, "barrelLen": 0.19, "magStyle": "bullpup_rear", "stockType": "bullpup", "carryHandleLong": true, "hasBipodFolded": true }
+    },
+    {
+      "id": "ak47",
+      "name": "CV-47 (AK-47)",
+      "category": "rifle",
+      "material_preset": "ak_wood_blued",
+      "dimensions": { "length_m": 0.96, "height_m": 0.28, "width_m": 0.060 },
+      "lod_budget": { "lod0_max_tris": 5400, "lod1_max_tris": 2300 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.015, -0.695],
+        "socket_eject": [0.028, 0.020, -0.105],
+        "socket_grip_r": [0, -0.074, 0.025],
+        "socket_grip_l": [0, -0.012, -0.340],
+        "slot_optic": [0, 0.052, -0.110],
+        "slot_muzzle_attach": [0, 0.015, -0.695],
+        "slot_underbarrel": [0, -0.034, -0.360],
+        "slot_stock": [0, -0.014, 0.075]
+      },
+      "spec": { "recLen": 0.30, "handguardLen": 0.22, "barrelLen": 0.26, "gasTube": true, "magStyle": "banana_ak", "stockType": "wood_ak", "muzzleBrake": true }
+    },
+    {
+      "id": "m4a1s",
+      "name": "Maverick M4A1 Carbine",
+      "category": "rifle",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 1.02, "height_m": 0.27, "width_m": 0.060 },
+      "lod_budget": { "lod0_max_tris": 5600, "lod1_max_tris": 2400 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.016, -0.785],
+        "socket_eject": [0.028, 0.020, -0.095],
+        "socket_grip_r": [0, -0.074, 0.025],
+        "socket_grip_l": [0, -0.012, -0.345],
+        "slot_optic": [0, 0.088, -0.100],
+        "slot_muzzle_attach": [0, 0.016, -0.600],
+        "slot_underbarrel": [0, -0.034, -0.360],
+        "slot_stock": [0, -0.004, 0.075]
+      },
+      "spec": { "recLen": 0.29, "handguardLen": 0.23, "barrelLen": 0.16, "suppressorLen": 0.185, "magStyle": "stanag", "stockType": "carbine_m4", "carryHandleM4": true, "hasTopRail": true, "hasQuadRail": true }
+    },
+    {
+      "id": "sg552",
+      "name": "Krieg 552 Commando (SG 552)",
+      "category": "rifle",
+      "material_preset": "od_polymer_steel",
+      "dimensions": { "length_m": 0.88, "height_m": 0.29, "width_m": 0.062 },
+      "lod_budget": { "lod0_max_tris": 5400, "lod1_max_tris": 2300 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.016, -0.620],
+        "socket_eject": [0.028, 0.020, -0.100],
+        "socket_grip_r": [0, -0.074, 0.025],
+        "socket_grip_l": [0, -0.014, -0.330],
+        "slot_optic": [0, 0.060, -0.100],
+        "slot_muzzle_attach": [0, 0.016, -0.620],
+        "slot_underbarrel": [0, -0.034, -0.350],
+        "slot_stock": [0, -0.008, 0.075]
+      },
+      "spec": { "recLen": 0.30, "handguardLen": 0.21, "barrelLen": 0.20, "magStyle": "stanag", "stockType": "folding", "hasScope": "compact", "hasTopRail": true, "muzzleBrake": true }
+    },
+    {
+      "id": "aug",
+      "name": "Bullpup (Steyr AUG A1)",
+      "category": "rifle",
+      "material_preset": "od_polymer_steel",
+      "dimensions": { "length_m": 0.80, "height_m": 0.28, "width_m": 0.060 },
+      "lod_budget": { "lod0_max_tris": 5400, "lod1_max_tris": 2300 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.018, -0.575],
+        "socket_eject": [0.028, 0.020, 0.130],
+        "socket_grip_r": [0, -0.074, -0.010],
+        "socket_grip_l": [0, -0.068, -0.255],
+        "slot_optic": [0, 0.095, -0.115],
+        "slot_muzzle_attach": [0, 0.018, -0.575],
+        "slot_underbarrel": [0, -0.034, -0.255]
+      },
+      "spec": { "recLen": 0.54, "barrelLen": 0.24, "magStyle": "bullpup_rear", "stockType": "bullpup", "hasScope": "aug_integrated", "hasForegrip": true, "muzzleBrake": true }
+    },
+    {
+      "id": "ssg08",
+      "name": "Schmidt Scout (Steyr Scout)",
+      "category": "sniper",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 1.08, "height_m": 0.25, "width_m": 0.060 },
+      "lod_budget": { "lod0_max_tris": 5400, "lod1_max_tris": 2300 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.022, -0.820],
+        "socket_eject": [0.028, 0.024, -0.095],
+        "socket_grip_r": [0, -0.056, 0.030],
+        "socket_grip_l": [0, -0.016, -0.350],
+        "slot_optic": [0, 0.064, -0.125],
+        "slot_muzzle_attach": [0, 0.022, -0.820],
+        "slot_underbarrel": [0, -0.036, -0.450],
+        "slot_stock": [0, -0.012, 0.075]
+      },
+      "spec": { "recLen": 0.34, "handguardLen": 0.24, "barrelLen": 0.38, "boltAction": true, "magStyle": "sniper_flush", "stockType": "sniper_scout", "hasScope": "long", "hasTopRail": true }
+    },
+    {
+      "id": "awp",
+      "name": "Magnum Sniper Rifle (AWP)",
+      "category": "sniper",
+      "material_preset": "od_polymer_steel",
+      "dimensions": { "length_m": 1.24, "height_m": 0.27, "width_m": 0.068 },
+      "lod_budget": { "lod0_max_tris": 5800, "lod1_max_tris": 2500 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.024, -0.940],
+        "socket_eject": [0.030, 0.026, -0.095],
+        "socket_grip_r": [0, -0.064, 0.035],
+        "socket_grip_l": [0, -0.018, -0.365],
+        "slot_optic": [0, 0.068, -0.130],
+        "slot_muzzle_attach": [0, 0.024, -0.940],
+        "slot_underbarrel": [0, -0.040, -0.500],
+        "slot_stock": [0, -0.012, 0.075]
+      },
+      "spec": { "recLen": 0.36, "handguardLen": 0.26, "barrelLen": 0.48, "boltAction": true, "magStyle": "sniper_box", "stockType": "thumbhole_awp", "hasScope": "heavy_sniper", "hasTopRail": true, "muzzleBrake": true, "hasBipodFolded": true }
+    },
+    {
+      "id": "sg550",
+      "name": "Krieg 550 Commando (SG 550)",
+      "category": "sniper",
+      "material_preset": "od_polymer_steel",
+      "dimensions": { "length_m": 1.14, "height_m": 0.28, "width_m": 0.064 },
+      "lod_budget": { "lod0_max_tris": 5600, "lod1_max_tris": 2400 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.020, -0.840],
+        "socket_eject": [0.028, 0.022, -0.100],
+        "socket_grip_r": [0, -0.074, 0.025],
+        "socket_grip_l": [0, -0.016, -0.355],
+        "slot_optic": [0, 0.062, -0.115],
+        "slot_muzzle_attach": [0, 0.020, -0.840],
+        "slot_underbarrel": [0, -0.038, -0.450],
+        "slot_stock": [0, -0.008, 0.075]
+      },
+      "spec": { "recLen": 0.33, "handguardLen": 0.26, "barrelLen": 0.36, "magStyle": "sniper_box", "stockType": "marksman", "hasScope": "long", "hasTopRail": true, "muzzleBrake": true, "hasBipodFolded": true }
+    },
+    {
+      "id": "g3sg1",
+      "name": "D3/AU-1 (G3SG1)",
+      "category": "sniper",
+      "material_preset": "tactical_matte_black",
+      "dimensions": { "length_m": 1.14, "height_m": 0.28, "width_m": 0.064 },
+      "lod_budget": { "lod0_max_tris": 5600, "lod1_max_tris": 2400 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.020, -0.845],
+        "socket_eject": [0.028, 0.022, -0.100],
+        "socket_grip_r": [0, -0.074, 0.025],
+        "socket_grip_l": [0, -0.016, -0.355],
+        "slot_optic": [0, 0.062, -0.115],
+        "slot_muzzle_attach": [0, 0.020, -0.845],
+        "slot_underbarrel": [0, -0.038, -0.450],
+        "slot_stock": [0, -0.008, 0.075]
+      },
+      "spec": { "recLen": 0.34, "handguardLen": 0.26, "barrelLen": 0.35, "magStyle": "sniper_box", "stockType": "marksman", "hasScope": "long", "hasTopRail": true, "muzzleBrake": true, "hasBipodFolded": true }
+    },
+    {
+      "id": "m249",
+      "name": "ES M249 Para (M249 SAW)",
+      "category": "lmg",
+      "material_preset": "lmg_ordnance",
+      "dimensions": { "length_m": 1.06, "height_m": 0.30, "width_m": 0.135 },
+      "lod_budget": { "lod0_max_tris": 6400, "lod1_max_tris": 2800 },
+      "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
+      "sockets": {
+        "socket_muzzle": [0, 0.020, -0.780],
+        "socket_eject": [0.038, 0.024, -0.120],
+        "socket_grip_r": [0, -0.082, 0.035],
+        "socket_grip_l": [-0.018, -0.020, -0.390],
+        "slot_optic": [0, 0.068, -0.120],
+        "slot_muzzle_attach": [0, 0.020, -0.780],
+        "slot_underbarrel": [0, -0.048, -0.480],
+        "slot_stock": [0, -0.010, 0.095]
+      },
+      "spec": { "recLen": 0.38, "handguardLen": 0.25, "barrelLen": 0.30, "magStyle": "lmg_box", "stockType": "lmg_heavy", "hasTopRail": true, "muzzleBrake": true, "hasBipodFolded": true, "hasAmmoBelt": true }
+    },
+    {
+      "id": "knife",
+      "name": "Tactical Combat Knife",
+      "category": "melee",
+      "material_preset": "titanium_blade",
+      "dimensions": { "length_m": 0.32, "height_m": 0.065, "width_m": 0.034 },
+      "lod_budget": { "lod0_max_tris": 2200, "lod1_max_tris": 900 },
+      "articulated_nodes": ["node_blade"],
+      "sockets": {
+        "socket_muzzle": [0, 0.015, -0.280],
+        "socket_grip_r": [0, -0.005, -0.045]
+      },
+      "spec": { "handleLen": 0.115, "bladeLen": 0.185 }
+    },
+    {
+      "id": "shield",
+      "name": "CT Tactical Ballistic Shield",
+      "category": "tactical",
+      "material_preset": "ballistic_shield",
+      "dimensions": { "length_m": 0.16, "height_m": 0.96, "width_m": 0.56 },
+      "lod_budget": { "lod0_max_tris": 2800, "lod1_max_tris": 1200 },
+      "articulated_nodes": ["node_visor"],
+      "sockets": {
+        "socket_grip_l": [-0.04, 0.02, -0.06],
+        "socket_grip_r": [0.22, 0.02, -0.06],
+        "slot_underbarrel": [0, 0.18, -0.11]
+      },
+      "spec": { "shieldW": 0.54, "shieldH": 0.92, "shieldT": 0.036 }
+    },
+    {
+      "id": "he",
+      "name": "HE Frag Grenade (M67)",
+      "category": "explosive",
+      "material_preset": "grenade_he",
+      "dimensions": { "length_m": 0.09, "height_m": 0.125, "width_m": 0.09 },
+      "lod_budget": { "lod0_max_tris": 2400, "lod1_max_tris": 1000 },
+      "articulated_nodes": ["node_pin_lever"],
+      "sockets": {
+        "socket_grip_r": [0, 0, -0.06],
+        "socket_muzzle": [0, 0.065, -0.06]
+      },
+      "spec": { "bodyShape": "frag_sphere", "radius": 0.040 }
+    },
+    {
+      "id": "flash",
+      "name": "M84 Stun Flashbang",
+      "category": "explosive",
+      "material_preset": "grenade_flash",
+      "dimensions": { "length_m": 0.08, "height_m": 0.145, "width_m": 0.08 },
+      "lod_budget": { "lod0_max_tris": 2400, "lod1_max_tris": 1000 },
+      "articulated_nodes": ["node_pin_lever"],
+      "sockets": {
+        "socket_grip_r": [0, 0, -0.06],
+        "socket_muzzle": [0, 0.075, -0.06]
+      },
+      "spec": { "bodyShape": "stun_canister", "radius": 0.032, "height": 0.118 }
+    },
+    {
+      "id": "smoke",
+      "name": "M18 Smoke Grenade",
+      "category": "explosive",
+      "material_preset": "grenade_smoke",
+      "dimensions": { "length_m": 0.08, "height_m": 0.150, "width_m": 0.08 },
+      "lod_budget": { "lod0_max_tris": 2400, "lod1_max_tris": 1000 },
+      "articulated_nodes": ["node_pin_lever"],
+      "sockets": {
+        "socket_grip_r": [0, 0, -0.06],
+        "socket_muzzle": [0, 0.078, -0.06]
+      },
+      "spec": { "bodyShape": "smoke_canister", "radius": 0.034, "height": 0.124 }
+    },
+    {
+      "id": "c4",
+      "name": "C4 Explosive Charge",
+      "category": "explosive",
+      "material_preset": "c4_ordnance",
+      "dimensions": { "length_m": 0.24, "height_m": 0.095, "width_m": 0.18 },
+      "lod_budget": { "lod0_max_tris": 2600, "lod1_max_tris": 1100 },
+      "articulated_nodes": ["node_keypad"],
+      "sockets": {
+        "socket_grip_r": [0.085, 0, -0.10],
+        "socket_grip_l": [-0.085, 0, -0.10],
+        "socket_muzzle": [0, 0.045, -0.12]
+      },
+      "spec": { "packW": 0.175, "packH": 0.078, "packD": 0.230 }
+    }
+  ]
+}
