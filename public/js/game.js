@@ -2184,11 +2184,8 @@ class CS2Dust2Game {
   }
 
   spawnGrenadeEntity(type, origin, vel, ownerId, team) {
-    const col = type === 'he' ? 0x3f5e36 : (type === 'flash' ? 0x9aa6b2 : 0x626b70);
-    const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.06, 0.16, 10),
-      new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 })
-    );
+    const mesh = buildWeaponMesh(type, team, false);
+    mesh.scale.setScalar(1.35);
     mesh.position.set(origin.x, origin.y, origin.z);
     this.scene.add(mesh);
 

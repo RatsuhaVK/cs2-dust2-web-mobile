@@ -1,6 +1,6 @@
 # Карта проекта: Counter-Strike 1.2 / 1.6 — `de_dust2` (Web & Mobile)
 
-> **Назначение документа:** единый справочник архитектуры и всех игровых подсистем репозитория `RatsuhaVK/cs2-dust2-web-mobile` (ветка `cs12-dust2-v4-rainy-daylight-pbr-glass`, версия кэша `v20`).  
+> **Назначение документа:** единый справочник архитектуры и всех игровых подсистем репозитория `RatsuhaVK/cs2-dust2-web-mobile` (ветка `cs12-dust2-v4-rainy-daylight-pbr-glass`, версия кэша `v21`).  
 > Используйте этот файл для быстрой постановки задач: каждый элемент (звуки оружия, арсенал и меню, звуки локации, модели и ИИ бойцов, карта, графика и бюджет производительности) вынесен в отдельный раздел с точными ссылками на файлы и функции.
 
 ---
@@ -14,14 +14,14 @@ flowchart LR
     GAME --> PHYS["physics-weapons.js<br/>(Арсенал CS 1.6, баллистика, физика)"]
     GAME --> ICONS["weapon-icons.js<br/>(2D-иконки 520x240)"]
     GAME --> FXPOOL["fx-pool.js<br/>(InstancedMesh Zero-Alloc FX пул)"]
-    GAME --> MODELS["models.js + operators.js<br/>(7 риггнутых PBR .glb, 2-костная IK рук под каждое оружие, LOD)"]
+    GAME --> MODELS["models.js + operators.js<br/>(7 риггнутых PBR .glb + 30 PBR .glb оружия, 2-костная IK рук, LOD)"]
     GAME --> MAP["map-dust2.js<br/>(Карта, Baked AO/GI, PVS-куллинг, PBR, двери)"]
     MAP --> MAPFX["map-fx.js<br/>(PBR-асфальт, Planar Reflections, дождь, тучи/молнии, стёкла)"]
     GAME --> BOTS["bots.js<br/>(ИИ ботов, граф вейпоинтов)"]
     GAME --> HUD["hud-editor.js<br/>(Сенсорное управление и редактор HUD)"]
-    MODELS --> GLB["assets/characters/*.glb<br/>(gign, sas, sas2, 707, carrie, karachenko, lincoln)"]
+    MODELS --> GLB["assets/characters/*.glb + assets/arsenal/glb/*.glb<br/>(7 оперативников + 30 PBR-моделей оружия Meshy AI v2)"]
     GAME <-->|"WebSocket /ws"| SRV["server.js<br/>(Express + Wi-Fi комнаты)"]
-    SW["sw.js<br/>(PWA кэш v20: Cache-First 7 GLB + Vendor)"] -.-> HTML
+    SW["sw.js<br/>(PWA кэш v21: Cache-First 7 бойцов + 30 стволов GLB + Vendor)"] -.-> HTML
 ```
 
 | Файл | Назначение |
@@ -29,14 +29,14 @@ flowchart LR
 | [server.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/server.js) | HTTP-сервер (Express), раздача локального Three.js (`/vendor/*`) и WebSocket-сервер Wi-Fi комнат (`/ws`, `/api/network-info`) |
 | [public/index.html](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/index.html) | Разметка 3D-канваса, HUD, мобильных кнопок, редактора HUD, главного лобби (выбор команды и 7 моделей бойцов, графика, анти-троттлинг лимит FPS), магазина закупки и таблицы счёта |
 | [public/styles.css](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/styles.css) | Все стили интерфейса, карточки выбора оперативников CT/T, оверлеи прицела/ПНВ/флешки, карточки магазина `16×9`, адаптив под мобильные экраны |
-| [public/sw.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/sw.js) | Service Worker (PWA-кэширование `cs12-dust2-rigged-v20`: Cache-First для всех 7 `/assets/characters/*.glb`, `/models/t_soldier.glb`, `/assets/operators/*` и `/vendor/*`, Network-First для JS/CSS/HTML) |
+| [public/sw.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/sw.js) | Service Worker (PWA-кэширование `cs12-dust2-rigged-v21`: Cache-First для всех 7 `/assets/characters/*.glb`, всех 30 `/assets/arsenal/glb/*.glb`, `/models/t_soldier.glb`, `/assets/operators/*` и `/vendor/*`, Network-First для JS/CSS/HTML) |
 | [public/js/game.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/game.js) | Ядро игры (`CS2Dust2Game`): HDR EffectComposer, адаптивный FPS-гувернор, анти-троттлинг лимитер FPS, выбор оперативников в лобби, Shift-ходьба в полуприсяде, телеметрия `getPerfReport()`, раунды, стрельба, C4, радар, сеть |
 | [public/js/fx-pool.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/fx-pool.js) | Zero-allocation `InstancedMesh`-пул боевых эффектов (`CombatFxPool`): HDR-трассеры, латунные гильзы, искры/угли, 3D-осколки стекла, кольцевой буфер декалей пуль и предаллоцированный пороховой дым (0 аллокаций на выстрел) |
 | [public/js/operators.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/operators.js) | Чистый реестр 7 оперативников CT (`GIGN`, `SAS`, `SAS 2`, `707`) и T (`Carrie`, `Karachenko`, `Lincoln`) с путями к `.glb` и портретам лобби (0 процедурных примитивов) |
 | [public/js/audio.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/audio.js) | Движок реалистичного звука (`SoundEngine`): PCM-синтез выстрелов, механики оружия, разбития стекла, далёкого грома и звуков окружения |
 | [public/js/physics-weapons.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/physics-weapons.js) | База арсенала CS 1.6 (`WEAPONS`, `BUY_CATALOG`), формулы отдачи/урона, физика движения, рейкастинг (включая прострел разбитых стёкол) и хитбоксы |
 | [public/js/weapon-icons.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/weapon-icons.js) | Процедурный студийный рендерер 2D-иконок оружия и снаряжения (`520×240`) для карточек магазина |
-| [public/js/models.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/models.js) | 3D-модели оружия (1-е и 3-е лицо), загрузка всех 7 риггнутых PBR `.glb` (`gign`..`lincoln`) через `GLTFLoader`, по-костный ретаргетинг `retargetMixamoClipsByBindPose`, аналитическая 2-костная IK рук `solveTwoBoneArmIK` под каждый класс оружия (`getWeaponGripProfile`), выравнивание взгляда (`Neck`+`Head`), полуприсед/бег стоя, LOD |
+| [public/js/models.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/models.js) | 3D-арсенал (30 PBR `.glb` Meshy AI v2 через `GLTFLoader` с привязкой дульного выхлопа и гильз к `socket_muzzle`/`socket_eject` в 1-м и 3-м лице + метаемые гранаты/C4), загрузка 7 риггнутых PBR `.glb` бойцов (`gign`..`lincoln`), по-костный ретаргетинг `retargetMixamoClipsByBindPose`, 2-костная IK рук `solveTwoBoneArmIK` под каждый класс оружия, LOD |
 | [public/js/map-fx.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/map-fx.js) | PBR-генератор треснутого мокрого асфальта (Albedo/Normal/Roughness/PuddleMask), PMREM пасмурного дня, купол туч (`createStormSkyAndClouds`), 3D-молнии (`createLightningSystem`), `WetRoadReflector` (Planar Reflections), объёмные лучи фонарей в дожде, 3D-дождь и система разрушаемых одинарных стёкол |
 | [public/js/map-dust2.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/map-dust2.js) | Геометрия `de_dust2`, батчинг статики (`mergeGeometries`), запечённый контактный AO + непрямой GI (`bakeVertexAoAndGi`), секторный PVS-куллинг (`updateDust2PvsCulling`), PBR-материалы, контейнеры, кибер-авто, неон, фонари, аудит расстановки, двери и коллауты |
 | [public/js/bots.js](file:///home/antigravity/RatsuhaVK/cs2-dust2-web-mobile/public/js/bots.js) | ИИ ботов: 5 уровней сложности, автозакупка, граф из 34 вейпоинтов, бой, укрытия от дыма, работа с C4 |
