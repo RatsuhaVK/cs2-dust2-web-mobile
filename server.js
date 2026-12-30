@@ -1,4 +1,5 @@
 const http = require('http');
+const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
@@ -13,8 +14,68 @@ const HOST = (process.env.K_SERVICE || process.env.LAN === '1' || process.env.HO
   ? '0.0.0.0'
   : '127.0.0.1';
 
+const NATIVE_REPO_RELEASE_BASE = process.env.NATIVE_RELEASE_BASE
+  || 'https://github.com/RatsuhaVK/cs-dust2-native-godot/releases/latest/download';
+const LOCAL_UPDATES_DIR = path.join(__dirname, 'native-updates');
+let _cachedManifest = { fetchedAt: 0, data: null };
+
 app.disable('x-powered-by');
 app.use(express.json());
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  next();
+});
+
+// Local + Cloud OTA Native Update Endpoint (works both on Cloud Run & offline Wi-Fi LAN via ./native-updates/)
+app.get('/api/native/manifest.json', async (req, res) => {
+  try {
+    const localManifestPath = path.join(LOCAL_UPDATES_DIR, 'manifest.json');
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const host = req.headers.host || `localhost:${PORT}`;
+    const selfBase = `${proto}://${host}/api/native/download`;
+
+    if (fs.existsSync(localManifestPath)) {
+      const parsed = JSON.parse(fs.readFileSync(localManifestPath, 'utf8'));
+      if (Array.isArray(parsed.packs)) {
+        for (const p of parsed.packs) {
+          const fname = path.basename(String(p.url || `${p.id}.pck`));
+          if (fs.existsSync(path.join(LOCAL_UPDATES_DIR, fname))) {
+            p.url = `${selfBase}/${fname}`;
+          }
+        }
+      }
+      parsed.source = 'local-lan';
+      return res.json(parsed);
+    }
+
+    const now = Date.now();
+    if (!_cachedManifest.data || now - _cachedManifest.fetchedAt > 60000) {
+      const resp = await fetch(`${NATIVE_REPO_RELEASE_BASE}/manifest.json`, { redirect: 'follow' });
+      if (!resp.ok) {
+        return res.status(502).json({ error: `Upstream manifest HTTP ${resp.status}` });
+      }
+      _cachedManifest = { fetchedAt: now, data: await resp.json() };
+    }
+    const manifest = JSON.parse(JSON.stringify(_cachedManifest.data));
+    manifest.source = 'cloud-mirror';
+    return res.json(manifest);
+  } catch (err) {
+    return res.status(502).json({ error: String(err?.message || err) });
+  }
+});
+
+app.get('/api/native/download/:filename', (req, res) => {
+  const safeName = path.basename(String(req.params.filename || ''));
+  if (!/^[A-Za-z0-9._-]+$/.test(safeName)) {
+    return res.status(400).send('Invalid filename');
+  }
+  const localFile = path.join(LOCAL_UPDATES_DIR, safeName);
+  if (fs.existsSync(localFile)) {
+    return res.sendFile(localFile);
+  }
+  return res.redirect(302, `${NATIVE_REPO_RELEASE_BASE}/${safeName}`);
+});
 
 // Serve Three.js and JSM addons locally so the entire game runs without external CDNs (works on isolated Wi-Fi hotspots)
 app.get('/vendor/three.module.js', (_req, res) => {
@@ -83,6 +144,8 @@ function serializeRoomSummary(room, viewerNetKey) {
       id: client.id,
       name: client.name,
       team: client.team,
+      skin: client.skin || '',
+      platform: client.platform || 'web',
       isHost: client.id === room.hostId
     });
   }
@@ -258,6 +321,8 @@ wss.on('connection', (ws, req) => {
         const code = generateRoomCode();
         client.name = String(msg.name || 'Админ').trim().slice(0, 20) || 'Админ';
         client.team = msg.team === 'T' ? 'T' : 'CT';
+        client.skin = String(msg.skin || '').slice(0, 24);
+        client.platform = String(msg.platform || 'web').slice(0, 16);
 
         const settings = {
           botDifficulty: Math.max(0, Math.min(4, Number(msg.settings?.botDifficulty ?? 2))),
@@ -310,6 +375,8 @@ wss.on('connection', (ws, req) => {
         removeClientFromRoom(client);
         client.name = String(msg.name || 'Боец').trim().slice(0, 20) || 'Боец';
         client.team = msg.team === 'T' ? 'T' : 'CT';
+        client.skin = String(msg.skin || '').slice(0, 24);
+        client.platform = String(msg.platform || 'web').slice(0, 16);
         room.clients.set(client.id, client);
         client.roomCode = room.code;
 
