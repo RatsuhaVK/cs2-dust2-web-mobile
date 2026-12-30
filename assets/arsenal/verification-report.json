@@ -1,5 +1,5 @@
 {
-  "verified_at": "2026-12-30T00:45:57.067Z",
+  "verified_at": "2026-12-30T01:40:57.117Z",
   "total": 30,
   "passed": 30,
   "failed": 0,
@@ -8,29 +8,31 @@
     {
       "id": "glock",
       "category": "pistol",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 1512,
-      "lod0_max_tris": 3200,
-      "mesh_nodes": 35,
-      "total_nodes": 54,
-      "materials": 6,
+      "tris": 14000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 14,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 7,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.017,
-          -0.121,
-          -0.175
+          -0.014,
+          -0.085,
+          -0.172
         ],
         "max": [
-          0.021,
-          0.041,
-          0.046
+          0.014,
+          0.062,
+          0.038
         ],
         "size": [
-          0.038,
-          0.162,
-          0.222
+          0.027,
+          0.147,
+          0.21
         ]
       },
       "errors": [],
@@ -39,29 +41,31 @@
     {
       "id": "usps",
       "category": "pistol",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 1772,
-      "lod0_max_tris": 3400,
-      "mesh_nodes": 37,
-      "total_nodes": 56,
-      "materials": 7,
+      "tris": 15000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 14,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 7,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.018,
-          -0.121,
-          -0.352
+          -0.022,
+          -0.099,
+          -0.32
         ],
         "max": [
           0.022,
-          0.041,
-          0.045
+          0.072,
+          0.07
         ],
         "size": [
-          0.039,
-          0.162,
-          0.397
+          0.044,
+          0.171,
+          0.39
         ]
       },
       "errors": [],
@@ -70,29 +74,31 @@
     {
       "id": "p228",
       "category": "pistol",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 1468,
-      "lod0_max_tris": 3200,
-      "mesh_nodes": 31,
-      "total_nodes": 49,
-      "materials": 6,
+      "tris": 13000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 14,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 7,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.017,
-          -0.121,
-          -0.162
+          -0.016,
+          -0.078,
+          -0.152
         ],
         "max": [
-          0.021,
-          0.041,
-          0.044
+          0.016,
+          0.057,
+          0.033
         ],
         "size": [
-          0.038,
-          0.162,
-          0.206
+          0.032,
+          0.135,
+          0.185
         ]
       },
       "errors": [],
@@ -101,29 +107,31 @@
     {
       "id": "deagle",
       "category": "pistol",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 1608,
-      "lod0_max_tris": 3400,
-      "mesh_nodes": 39,
-      "total_nodes": 58,
-      "materials": 7,
+      "tris": 15000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 14,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 7,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.02,
-          -0.122,
-          -0.236
+          -0.017,
+          -0.099,
+          -0.226
         ],
         "max": [
-          0.024,
-          0.046,
+          0.017,
+          0.072,
           0.049
         ],
         "size": [
-          0.045,
-          0.167,
-          0.285
+          0.035,
+          0.171,
+          0.275
         ]
       },
       "errors": [],
@@ -132,29 +140,31 @@
     {
       "id": "elite",
       "category": "pistol",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 1468,
-      "lod0_max_tris": 3200,
-      "mesh_nodes": 31,
-      "total_nodes": 49,
-      "materials": 7,
+      "tris": 12529,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 14,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 7,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.017,
-          -0.121,
-          -0.201
+          -0.023,
+          -0.081,
+          -0.184
         ],
         "max": [
-          0.021,
-          0.04,
-          0.044
+          0.023,
+          0.059,
+          0.041
         ],
         "size": [
-          0.038,
-          0.161,
-          0.245
+          0.047,
+          0.14,
+          0.225
         ]
       },
       "errors": [],
@@ -163,29 +173,31 @@
     {
       "id": "fiveseven",
       "category": "pistol",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 1512,
-      "lod0_max_tris": 3200,
-      "mesh_nodes": 35,
-      "total_nodes": 54,
-      "materials": 7,
+      "tris": 13000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 14,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 7,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.017,
-          -0.121,
-          -0.184
+          -0.015,
+          -0.079,
+          -0.176
         ],
         "max": [
-          0.021,
-          0.041,
-          0.044
+          0.015,
+          0.057,
+          0.039
         ],
         "size": [
-          0.038,
-          0.162,
-          0.229
+          0.031,
+          0.135,
+          0.215
         ]
       },
       "errors": [],
@@ -194,29 +206,31 @@
     {
       "id": "m3",
       "category": "shotgun",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 2488,
-      "lod0_max_tris": 4400,
-      "mesh_nodes": 30,
-      "total_nodes": 50,
-      "materials": 5,
+      "tris": 16000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.024,
-          -0.095,
-          -0.724
+          -0.038,
+          -0.117,
+          -0.714
         ],
         "max": [
-          0.044,
-          0.069,
-          0.276
+          0.038,
+          0.095,
+          0.306
         ],
         "size": [
-          0.068,
-          0.164,
-          1
+          0.076,
+          0.212,
+          1.02
         ]
       },
       "errors": [],
@@ -225,29 +239,31 @@
     {
       "id": "xm1014",
       "category": "shotgun",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 3016,
-      "lod0_max_tris": 4600,
-      "mesh_nodes": 46,
-      "total_nodes": 68,
-      "materials": 6,
+      "tris": 16000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.024,
-          -0.128,
-          -0.704
+          -0.026,
+          -0.125,
+          -0.686
         ],
         "max": [
-          0.044,
-          0.069,
-          0.285
+          0.026,
+          0.103,
+          0.294
         ],
         "size": [
-          0.068,
-          0.197,
-          0.989
+          0.053,
+          0.228,
+          0.98
         ]
       },
       "errors": [],
@@ -256,29 +272,31 @@
     {
       "id": "mac10",
       "category": "smg",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 1760,
-      "lod0_max_tris": 3800,
-      "mesh_nodes": 28,
-      "total_nodes": 49,
-      "materials": 6,
+      "tris": 13000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.024,
-          -0.196,
-          -0.281
+          -0.019,
+          -0.086,
+          -0.252
         ],
         "max": [
-          0.047,
-          0.069,
-          0.149
+          0.019,
+          0.07,
+          0.108
         ],
         "size": [
-          0.071,
-          0.265,
-          0.43
+          0.039,
+          0.156,
+          0.36
         ]
       },
       "errors": [],
@@ -287,29 +305,31 @@
     {
       "id": "tmp",
       "category": "smg",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 2028,
-      "lod0_max_tris": 4000,
-      "mesh_nodes": 39,
-      "total_nodes": 59,
-      "materials": 5,
+      "tris": 13000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 14,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 7,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
           -0.024,
-          -0.196,
-          -0.422
+          -0.121,
+          -0.315
         ],
         "max": [
-          0.047,
-          0.066,
-          0.037
+          0.024,
+          0.099,
+          0.135
         ],
         "size": [
-          0.071,
-          0.262,
-          0.459
+          0.049,
+          0.219,
+          0.45
         ]
       },
       "errors": [],
@@ -318,29 +338,31 @@
     {
       "id": "mp5",
       "category": "smg",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 2080,
-      "lod0_max_tris": 4400,
-      "mesh_nodes": 43,
-      "total_nodes": 65,
-      "materials": 6,
+      "tris": 16000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.024,
-          -0.217,
-          -0.521
+          -0.039,
+          -0.19,
+          -0.504
         ],
         "max": [
-          0.047,
-          0.069,
-          0.224
+          0.039,
+          0.157,
+          0.216
         ],
         "size": [
-          0.071,
-          0.286,
-          0.745
+          0.078,
+          0.347,
+          0.72
         ]
       },
       "errors": [],
@@ -349,29 +371,31 @@
     {
       "id": "ump45",
       "category": "smg",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 2100,
-      "lod0_max_tris": 4400,
-      "mesh_nodes": 44,
-      "total_nodes": 66,
-      "materials": 6,
+      "tris": 16000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.024,
-          -0.211,
-          -0.523
+          -0.037,
+          -0.206,
+          -0.483
         ],
         "max": [
-          0.047,
-          0.074,
-          0.262
+          0.037,
+          0.168,
+          0.207
         ],
         "size": [
-          0.071,
-          0.285,
-          0.785
+          0.073,
+          0.374,
+          0.69
         ]
       },
       "errors": [],
@@ -380,29 +404,31 @@
     {
       "id": "p90",
       "category": "smg",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 1680,
-      "lod0_max_tris": 4500,
-      "mesh_nodes": 37,
-      "total_nodes": 57,
-      "materials": 7,
+      "tris": 16000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 14,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 7,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.024,
-          -0.131,
-          -0.344
+          -0.03,
+          -0.143,
+          -0.364
         ],
         "max": [
-          0.047,
-          0.081,
-          0.18
+          0.03,
+          0.117,
+          0.156
         ],
         "size": [
-          0.071,
-          0.211,
-          0.524
+          0.06,
+          0.26,
+          0.52
         ]
       },
       "errors": [],
@@ -411,29 +437,31 @@
     {
       "id": "galil",
       "category": "rifle",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 2204,
-      "lod0_max_tris": 5200,
-      "mesh_nodes": 37,
-      "total_nodes": 58,
-      "materials": 6,
+      "tris": 17000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.025,
-          -0.221,
-          -0.784
+          -0.043,
+          -0.208,
+          -0.658
         ],
         "max": [
-          0.048,
-          0.071,
-          0.259
+          0.043,
+          0.171,
+          0.282
         ],
         "size": [
-          0.073,
-          0.291,
-          1.043
+          0.086,
+          0.379,
+          0.94
         ]
       },
       "errors": [],
@@ -442,29 +470,31 @@
     {
       "id": "famas",
       "category": "rifle",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 2000,
-      "lod0_max_tris": 5200,
-      "mesh_nodes": 32,
-      "total_nodes": 52,
-      "materials": 6,
+      "tris": 17000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 14,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 7,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.031,
-          -0.204,
-          -0.514
+          -0.032,
+          -0.159,
+          -0.546
         ],
         "max": [
-          0.048,
-          0.097,
-          0.24
+          0.032,
+          0.13,
+          0.234
         ],
         "size": [
-          0.079,
-          0.301,
-          0.754
+          0.064,
+          0.289,
+          0.78
         ]
       },
       "errors": [],
@@ -473,29 +503,31 @@
     {
       "id": "ak47",
       "category": "rifle",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 2084,
-      "lod0_max_tris": 5400,
-      "mesh_nodes": 35,
-      "total_nodes": 56,
-      "materials": 6,
+      "tris": 18000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.025,
-          -0.221,
-          -0.784
+          -0.036,
+          -0.156,
+          -0.672
         ],
         "max": [
-          0.048,
-          0.071,
-          0.276
+          0.037,
+          0.128,
+          0.289
         ],
         "size": [
-          0.073,
-          0.291,
-          1.06
+          0.074,
+          0.283,
+          0.961
         ]
       },
       "errors": [],
@@ -504,29 +536,31 @@
     {
       "id": "m4a1s",
       "category": "rifle",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 3116,
-      "lod0_max_tris": 5600,
-      "mesh_nodes": 85,
-      "total_nodes": 110,
-      "materials": 6,
+      "tris": 18000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.026,
-          -0.204,
-          -0.823
+          -0.04,
+          -0.187,
+          -0.714
         ],
         "max": [
-          0.048,
-          0.089,
-          0.283
+          0.04,
+          0.153,
+          0.306
         ],
         "size": [
-          0.074,
-          0.293,
-          1.106
+          0.08,
+          0.34,
+          1.02
         ]
       },
       "errors": [],
@@ -535,29 +569,31 @@
     {
       "id": "sg552",
       "category": "rifle",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 2912,
-      "lod0_max_tris": 5400,
-      "mesh_nodes": 51,
-      "total_nodes": 73,
-      "materials": 8,
+      "tris": 17000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.025,
-          -0.204,
-          -0.714
+          -0.036,
+          -0.215,
+          -0.616
         ],
         "max": [
-          0.048,
-          0.104,
-          0.259
+          0.037,
+          0.174,
+          0.264
         ],
         "size": [
           0.073,
-          0.308,
-          0.973
+          0.389,
+          0.88
         ]
       },
       "errors": [],
@@ -566,29 +602,31 @@
     {
       "id": "aug",
       "category": "rifle",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 2512,
-      "lod0_max_tris": 5400,
-      "mesh_nodes": 34,
-      "total_nodes": 53,
-      "materials": 7,
+      "tris": 17000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 14,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 7,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.025,
-          -0.204,
-          -0.602
+          -0.031,
+          -0.195,
+          -0.56
         ],
         "max": [
-          0.048,
-          0.104,
-          0.23
+          0.031,
+          0.159,
+          0.24
         ],
         "size": [
-          0.073,
-          0.308,
-          0.832
+          0.061,
+          0.354,
+          0.8
         ]
       },
       "errors": [],
@@ -597,29 +635,31 @@
     {
       "id": "ssg08",
       "category": "sniper",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 2928,
-      "lod0_max_tris": 5400,
-      "mesh_nodes": 48,
-      "total_nodes": 70,
-      "materials": 7,
+      "tris": 17000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.025,
-          -0.131,
-          -0.91
+          -0.047,
+          -0.16,
+          -0.756
         ],
         "max": [
-          0.064,
-          0.104,
-          0.306
+          0.047,
+          0.131,
+          0.324
         ],
         "size": [
-          0.089,
-          0.235,
-          1.216
+          0.094,
+          0.292,
+          1.08
         ]
       },
       "errors": [],
@@ -628,29 +668,31 @@
     {
       "id": "awp",
       "category": "sniper",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 3232,
-      "lod0_max_tris": 5800,
-      "mesh_nodes": 54,
-      "total_nodes": 77,
-      "materials": 8,
+      "tris": 18000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.031,
-          -0.149,
-          -1.094
+          -0.059,
+          -0.15,
+          -0.868
         ],
         "max": [
-          0.064,
-          0.108,
-          0.309
+          0.06,
+          0.122,
+          0.372
         ],
         "size": [
-          0.095,
-          0.257,
-          1.404
+          0.118,
+          0.273,
+          1.24
         ]
       },
       "errors": [],
@@ -659,29 +701,31 @@
     {
       "id": "sg550",
       "category": "sniper",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 3072,
-      "lod0_max_tris": 5600,
-      "mesh_nodes": 53,
-      "total_nodes": 76,
-      "materials": 8,
+      "tris": 17000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.031,
-          -0.149,
-          -0.949
+          -0.039,
+          -0.187,
+          -0.798
         ],
         "max": [
-          0.048,
-          0.104,
-          0.304
+          0.039,
+          0.153,
+          0.342
         ],
         "size": [
-          0.079,
-          0.253,
-          1.254
+          0.077,
+          0.34,
+          1.14
         ]
       },
       "errors": [],
@@ -690,29 +734,31 @@
     {
       "id": "g3sg1",
       "category": "sniper",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 3072,
-      "lod0_max_tris": 5600,
-      "mesh_nodes": 53,
-      "total_nodes": 76,
-      "materials": 7,
+      "tris": 17023,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.031,
-          -0.149,
-          -0.948
+          -0.036,
+          -0.191,
+          -0.798
         ],
         "max": [
-          0.048,
-          0.104,
-          0.306
+          0.036,
+          0.156,
+          0.342
         ],
         "size": [
-          0.079,
-          0.253,
-          1.254
+          0.072,
+          0.347,
+          1.14
         ]
       },
       "errors": [],
@@ -721,29 +767,31 @@
     {
       "id": "m249",
       "category": "lmg",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 3064,
-      "lod0_max_tris": 6400,
-      "mesh_nodes": 61,
-      "total_nodes": 84,
-      "materials": 7,
+      "tris": 19000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 15,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 8,
       "articulated_verified": 4,
       "bounds_m": {
         "min": [
-          -0.068,
-          -0.166,
-          -0.921
+          -0.162,
+          -0.225,
+          -0.742
         ],
         "max": [
-          0.057,
-          0.081,
-          0.274
+          0.162,
+          0.185,
+          0.318
         ],
         "size": [
-          0.125,
-          0.247,
-          1.195
+          0.325,
+          0.409,
+          1.06
         ]
       },
       "errors": [],
@@ -752,29 +800,31 @@
     {
       "id": "knife",
       "category": "melee",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 576,
-      "lod0_max_tris": 2200,
-      "mesh_nodes": 10,
-      "total_nodes": 17,
-      "materials": 3,
+      "tris": 10000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 6,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 2,
       "articulated_verified": 1,
       "bounds_m": {
         "min": [
-          -0.014,
-          -0.027,
-          -0.302
+          -0.016,
+          -0.02,
+          -0.16
         ],
         "max": [
-          0.014,
-          0.035,
-          0.015
+          0.016,
+          0.02,
+          0.16
         ],
         "size": [
-          0.028,
-          0.062,
-          0.317
+          0.033,
+          0.04,
+          0.32
         ]
       },
       "errors": [],
@@ -783,29 +833,31 @@
     {
       "id": "shield",
       "category": "tactical",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 640,
-      "lod0_max_tris": 2800,
-      "mesh_nodes": 10,
-      "total_nodes": 18,
-      "materials": 5,
+      "tris": 12000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 7,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 3,
       "articulated_verified": 1,
       "bounds_m": {
         "min": [
-          -0.27,
-          -0.442,
-          -0.103
+          -0.247,
+          -0.48,
+          -0.065
         ],
         "max": [
-          0.27,
-          0.442,
-          -0.021
+          0.247,
+          0.48,
+          0.065
         ],
         "size": [
-          0.54,
-          0.883,
-          0.082
+          0.494,
+          0.96,
+          0.13
         ]
       },
       "errors": [],
@@ -814,29 +866,31 @@
     {
       "id": "he",
       "category": "explosive",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 924,
-      "lod0_max_tris": 2400,
-      "mesh_nodes": 6,
-      "total_nodes": 13,
-      "materials": 4,
+      "tris": 10000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 6,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 2,
       "articulated_verified": 1,
       "bounds_m": {
         "min": [
-          -0.04,
-          -0.04,
-          -0.101
+          -0.036,
+          -0.062,
+          -0.033
         ],
         "max": [
-          0.04,
-          0.082,
-          -0.012
+          0.036,
+          0.063,
+          0.033
         ],
         "size": [
-          0.08,
-          0.121,
-          0.089
+          0.073,
+          0.125,
+          0.065
         ]
       },
       "errors": [],
@@ -845,29 +899,31 @@
     {
       "id": "flash",
       "category": "explosive",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 796,
-      "lod0_max_tris": 2400,
-      "mesh_nodes": 6,
-      "total_nodes": 13,
-      "materials": 4,
+      "tris": 10000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 6,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 2,
       "articulated_verified": 1,
       "bounds_m": {
         "min": [
-          -0.033,
-          -0.059,
-          -0.093
+          -0.04,
+          -0.073,
+          -0.033
         ],
         "max": [
-          0.033,
-          0.103,
-          -0.012
+          0.04,
+          0.072,
+          0.033
         ],
         "size": [
-          0.066,
-          0.162,
-          0.081
+          0.079,
+          0.145,
+          0.065
         ]
       },
       "errors": [],
@@ -876,29 +932,31 @@
     {
       "id": "smoke",
       "category": "explosive",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 796,
-      "lod0_max_tris": 2400,
-      "mesh_nodes": 6,
-      "total_nodes": 13,
-      "materials": 4,
+      "tris": 10000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 6,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 2,
       "articulated_verified": 1,
       "bounds_m": {
         "min": [
-          -0.035,
-          -0.062,
-          -0.095
+          -0.028,
+          -0.075,
+          -0.022
         ],
         "max": [
-          0.035,
-          0.106,
-          -0.012
+          0.028,
+          0.075,
+          0.022
         ],
         "size": [
-          0.07,
-          0.167,
-          0.083
+          0.055,
+          0.15,
+          0.044
         ]
       },
       "errors": [],
@@ -907,29 +965,31 @@
     {
       "id": "c4",
       "category": "explosive",
+      "source": "meshy_pbr",
       "ok": true,
-      "tris": 644,
-      "lod0_max_tris": 2600,
-      "mesh_nodes": 19,
-      "total_nodes": 27,
-      "materials": 6,
+      "tris": 12000,
+      "lod0_max_tris": 28000,
+      "mesh_nodes": 1,
+      "total_nodes": 7,
+      "materials": 1,
+      "textures": 3,
       "sockets_verified": 3,
       "articulated_verified": 1,
       "bounds_m": {
         "min": [
-          -0.09,
-          -0.041,
-          -0.215
+          -0.101,
+          -0.07,
+          -0.12
         ],
         "max": [
-          0.09,
-          0.069,
-          0.015
+          0.101,
+          0.07,
+          0.12
         ],
         "size": [
-          0.18,
-          0.11,
-          0.23
+          0.203,
+          0.141,
+          0.24
         ]
       },
       "errors": [],

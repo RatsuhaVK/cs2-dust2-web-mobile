@@ -13,3 +13,4 @@ coverage/
 *.map
 *.d.ts
 *.tsbuildinfo
+assets/arsenal/raw/

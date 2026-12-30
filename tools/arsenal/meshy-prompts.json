@@ -1,0 +1,154 @@
+{
+  "weapons": {
+    "glock": {
+      "model": "meshy-7.5",
+      "polycount": 14000,
+      "prompt": "Realistic Glock 18 9mm semi-automatic tactical pistol, matte black polymer frame with textured stippled grip, squared dark gunmetal steel slide with rear serrations, ejection port, trigger guard, front and rear white dot iron sights, realistic weathered gunmetal and polymer PBR game asset, horizontal side orientation, no stand"
+    },
+    "usps": {
+      "model": "meshy-7.5",
+      "polycount": 15000,
+      "prompt": "Realistic Heckler & Koch USP .45 Tactical pistol with long cylindrical matte black suppressor silencer attached to barrel, dark charcoal metal slide with rear serrations, black polymer frame with textured grip and underbarrel rail, hammer and safety lever, realistic weathered PBR game asset, horizontal side orientation, no stand"
+    },
+    "p228": {
+      "model": "meshy-6-lite",
+      "polycount": 13000,
+      "prompt": "Realistic SIG Sauer P228 compact 9mm tactical pistol, dark blued steel slide with angled serrations, black alloy frame with ergonomic checkered polymer grip panels, exposed hammer, trigger guard, realistic weathered gunmetal PBR game asset, horizontal side orientation, no stand"
+    },
+    "deagle": {
+      "model": "meshy-7.5",
+      "polycount": 15000,
+      "prompt": "Realistic Desert Eagle .50 AE heavy semi-automatic pistol, brushed stainless steel silver triangular barrel and heavy slide with top rail slots, matte black textured rubber grip panels, exposed hammer, oversized trigger guard, realistic metallic PBR game asset with subtle edge wear, horizontal side orientation, no stand"
+    },
+    "elite": {
+      "model": "meshy-6-lite",
+      "polycount": 13000,
+      "prompt": "Realistic Beretta 92FS 9mm tactical pistol, open-top dark gunmetal slide exposing brushed steel barrel, black alloy frame with checkered grip panels, exposed hammer, trigger guard, realistic weathered metal PBR game asset, horizontal side orientation, no stand"
+    },
+    "fiveseven": {
+      "model": "meshy-6-lite",
+      "polycount": 13000,
+      "prompt": "Realistic FN Five-seveN 5.7mm tactical pistol, angular matte black polymer-shrouded slide with front and rear serrations, polymer frame with accessory rail and textured grip, realistic tactical PBR game asset, horizontal side orientation, no stand"
+    },
+    "m3": {
+      "model": "meshy-7.5",
+      "polycount": 16000,
+      "prompt": "Realistic Benelli M3 Super 90 12-gauge tactical pump-action combat shotgun, long matte black steel barrel with full-length underbarrel tubular magazine, ribbed black polymer pump forend, solid black tactical stock, receiver with ejection port and iron sights, weathered gunmetal PBR game asset, horizontal side orientation, no stand"
+    },
+    "xm1014": {
+      "model": "meshy-7.5",
+      "polycount": 16000,
+      "prompt": "Realistic Benelli M4 XM1014 semi-automatic tactical combat shotgun, matte black steel barrel with full underbarrel magazine tube, top Picatinny rail with ghost ring sights, vented polymer handguard, pistol grip and collapsible tactical buttstock, weathered military PBR game asset, horizontal side orientation, no stand"
+    },
+    "mac10": {
+      "model": "meshy-6-lite",
+      "polycount": 13000,
+      "prompt": "Realistic Ingram MAC-10 compact .45 ACP submachine gun, boxy stamped dark parkerized steel receiver, long vertical stick magazine extending from pistol grip, retracting wire buttstock, top charging knob, weathered gunmetal PBR game asset, horizontal side orientation, no stand"
+    },
+    "tmp": {
+      "model": "meshy-6-lite",
+      "polycount": 13000,
+      "prompt": "Realistic Steyr TMP 9mm tactical machine pistol with integrated cylindrical matte black suppressor silencer, matte dark polymer receiver, angled front vertical foregrip, straight magazine extending through rear grip, weathered tactical PBR game asset, horizontal side orientation, no stand"
+    },
+    "mp5": {
+      "model": "meshy-7.5",
+      "polycount": 16000,
+      "prompt": "Realistic Heckler & Koch MP5A3 9mm submachine gun, dark parkerized steel receiver with curved 30-round steel magazine, ribbed black polymer handguard, cocking tube with charging handle, hooded front sight and drum rear sight, retractable sliding buttstock, weathered gunmetal PBR game asset, horizontal side orientation, no stand"
+    },
+    "ump45": {
+      "model": "meshy-7.5",
+      "polycount": 16000,
+      "prompt": "Realistic Heckler & Koch UMP45 .45 ACP tactical submachine gun, angular matte black polymer upper and lower receiver with top and side Picatinny rails, long straight vertical magazine, side-folding skeletonized polymer stock, iron sights, weathered tactical PBR game asset, horizontal side orientation, no stand"
+    },
+    "p90": {
+      "model": "meshy-7.5",
+      "polycount": 16000,
+      "prompt": "Realistic FN P90 5.7mm futuristic bullpup PDW submachine gun, ergonomic charcoal black polymer thumbhole body, horizontal translucent tinted 50-round top-mounted magazine running along the top, raised reflex sight bridge, short recessed barrel, realistic weathered polymer and steel PBR game asset, horizontal side orientation, no stand"
+    },
+    "galil": {
+      "model": "meshy-7.5",
+      "polycount": 17000,
+      "prompt": "Realistic IMI Galil ARM 5.56mm assault rifle, dark parkerized steel receiver, curved 35-round steel magazine, ribbed black polymer handguard with top gas tube, tubular side-folding metal skeleton stock, carrying handle and front sight post, weathered military PBR game asset, horizontal side orientation, no stand"
+    },
+    "famas": {
+      "model": "meshy-7.5",
+      "polycount": 17000,
+      "prompt": "Realistic French FAMAS F1 5.56mm bullpup assault rifle, tall full-length carrying handle arch over matte black polymer body, straight 25-round steel magazine behind pistol grip, long protruding barrel with flash hider, folded bipod legs along upper handguard, weathered military PBR game asset, horizontal side orientation, no stand"
+    },
+    "ak47": {
+      "model": "meshy-7.5",
+      "polycount": 18000,
+      "prompt": "Realistic AKM AK-47 7.62mm assault rifle with wooden stock, wooden upper and lower handguard, curved ribbed steel magazine, stamped weathered gunmetal receiver"
+    },
+    "m4a1s": {
+      "model": "meshy-7.5",
+      "polycount": 18000,
+      "prompt": "Realistic Counter-Strike M4A1-S tactical assault carbine rifle with long cylindrical matte black suppressor silencer, detachable carry handle rear sight, ribbed cylindrical handguard, A2 front sight post, curved 30-round STANAG steel magazine, collapsible tactical buttstock, realistic weathered gunmetal and polymer PBR materials, clean game asset, horizontal side orientation, no stand, no background"
+    },
+    "sg552": {
+      "model": "meshy-7.5",
+      "polycount": 17000,
+      "prompt": "Realistic SIG SG 552 Commando tactical carbine rifle, dark charcoal steel upper receiver with mounted compact tactical telescopic optic scope, ribbed polymer handguard, translucent smoke-tinted 30-round magazine, side-folding skeleton buttstock, flash hider, weathered PBR game asset, horizontal side orientation, no stand"
+    },
+    "aug": {
+      "model": "meshy-7.5",
+      "polycount": 17000,
+      "prompt": "Realistic Steyr AUG A1 5.56mm bullpup assault rifle, iconic olive drab green polymer bullpup stock and body, integrated tubular 1.5x telescopic scope carrying handle on top, translucent amber 30-round rear magazine, folded front vertical foregrip, long black steel barrel with flash hider, weathered PBR game asset, horizontal side orientation, no stand"
+    },
+    "ssg08": {
+      "model": "meshy-7.5",
+      "polycount": 17000,
+      "prompt": "Realistic Steyr Scout SSG 08 tactical bolt-action sniper rifle, sleek dark slate gray polymer stock with integrated folded bipod panels, fluted matte black barrel, large black telescopic sniper scope on rings, bolt handle on right side, compact box magazine, weathered PBR game asset, horizontal side orientation, no stand"
+    },
+    "awp": {
+      "model": "meshy-7.5",
+      "polycount": 18000,
+      "prompt": "Realistic Accuracy International AWP Arctic Warfare Magnum .338 bolt-action sniper rifle, iconic olive drab green thumbhole polymer chassis stock, heavy matte black free-floating barrel with muzzle brake, large tactical telescopic sniper scope with sunshade and turrets, detachable box magazine, bolt handle on right, folded front bipod, realistic weathered military PBR game asset, horizontal side orientation, no stand"
+    },
+    "sg550": {
+      "model": "meshy-7.5",
+      "polycount": 17000,
+      "prompt": "Realistic SIG SG 550 Sniper semi-automatic marksman rifle, long heavy matte black steel barrel with integrated folded bipod, dark charcoal polymer handguard and adjustable sniper stock, large black telescopic sniper scope mounted on top rail, 30-round magazine, weathered military PBR game asset, horizontal side orientation, no stand"
+    },
+    "g3sg1": {
+      "model": "meshy-7.5",
+      "polycount": 17000,
+      "prompt": "Realistic Heckler & Koch G3SG/1 7.62mm designated marksman sniper rifle, long dark parkerized steel receiver and barrel with flash hider, wide vented black handguard, straight 20-round box magazine, telescopic sniper scope on claw mount, solid black sniper stock with cheek riser, weathered gunmetal PBR game asset, horizontal side orientation, no stand"
+    },
+    "m249": {
+      "model": "meshy-7.5",
+      "polycount": 19000,
+      "prompt": "Realistic FN M249 SAW 5.56mm squad automatic light machine gun, heavy parkerized steel receiver with top feed cover and rail, large olive green 100-round ammo box magazine mounted underneath with visible brass bullet belt feed, perforated metal heatshield barrel with carry handle and folded bipod, tubular skeletal stock, weathered military PBR game asset, horizontal side orientation, no stand"
+    },
+    "knife": {
+      "model": "meshy-6-lite",
+      "polycount": 10000,
+      "prompt": "Realistic tactical military combat knife, dark matte black and brushed steel clip-point tanto blade with blood fuller groove and spine serrations, black steel crossguard, ribbed ergonomic black rubber handle with steel pommel, realistic weathered metal PBR game asset, horizontal side orientation, no stand"
+    },
+    "shield": {
+      "model": "meshy-6-lite",
+      "polycount": 12000,
+      "prompt": "Realistic SWAT counter-terrorist tactical ballistic riot shield, tall rectangular matte dark charcoal armored composite plate with beveled edges, thick framed bulletproof glass viewport window near the top, bold royal blue tactical stripe below viewport, bolted black steel grip handle on back, realistic weathered tactical PBR game asset, upright standing orientation, no stand"
+    },
+    "he": {
+      "model": "meshy-6-lite",
+      "polycount": 10000,
+      "prompt": "Realistic military M67 fragmentation hand grenade, olive drab green spherical steel body with yellow explosive markings band, dark metallic fuse assembly on top with curved safety spoon lever and steel pull ring pin, realistic weathered military PBR metal materials, clean game asset, upright orientation, no stand"
+    },
+    "flash": {
+      "model": "meshy-6-lite",
+      "polycount": 10000,
+      "prompt": "Realistic military M84 stun flashbang grenade, cylindrical dark steel body with hexagonal perforated flash vents, pale metallic gray and light blue identification band, top fuse assembly with safety spoon lever and steel pull ring pin, weathered military PBR game asset, upright orientation, no stand"
+    },
+    "smoke": {
+      "model": "meshy-6-lite",
+      "polycount": 10000,
+      "prompt": "Realistic military M18 cylindrical smoke grenade canister, matte olive gray painted steel cylinder with bright green identification band and top emission ports, metallic fuse head with safety spoon lever and steel pull ring pin, realistic weathered metal PBR game asset, upright orientation, no stand"
+    },
+    "c4": {
+      "model": "meshy-6-lite",
+      "polycount": 12000,
+      "prompt": "Realistic Counter-Strike C4 plastic explosive bomb pack, two tan beige blocks of C4 plastic explosive strapped together with black webbing tape, black digital timer detonator module mounted on top with dark green LCD screen, 12 numeric keypad buttons, red blinking LED indicator, and colorful braided detonator wires plugged into the explosive blocks, weathered military PBR game asset, flat horizontal orientation, no stand"
+    }
+  }
+}

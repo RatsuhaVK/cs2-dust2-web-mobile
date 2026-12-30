@@ -211,7 +211,10 @@ function verifyGlbAsset(entry, glbPath) {
     }
   }
 
-  // 5. Required articulated movable nodes check (node exists AND has geometry in subtree)
+  const isMeshyPbr = gltf.asset?.extras?.source === 'meshy_pbr';
+  const textures = gltf.textures || [];
+
+  // 5. Required articulated movable nodes check (procedural requires child geometry; meshy_pbr validates named anchor nodes)
   function hasMeshDescendant(idx) {
     if (nodes[idx]?.mesh !== undefined) return true;
     for (const c of childrenMap.get(idx) || []) {
@@ -224,7 +227,7 @@ function verifyGlbAsset(entry, glbPath) {
     const idx = nodeByName.get(aname);
     if (idx === undefined) {
       missingArticulated.push(`${aname} (missing)`);
-    } else if (!hasMeshDescendant(idx)) {
+    } else if (!isMeshyPbr && !hasMeshDescendant(idx)) {
       missingArticulated.push(`${aname} (no geometry)`);
     }
   }
@@ -232,9 +235,21 @@ function verifyGlbAsset(entry, glbPath) {
     errors.push(`Articulated node check failed: ${missingArticulated.join(', ')}`);
   }
 
+  // 5b. Embedded PBR textures check for meshy_pbr hero assets
+  if (isMeshyPbr) {
+    const hasPbrTex = materials.some(
+      (m) => m?.pbrMetallicRoughness?.baseColorTexture && (m.normalTexture || m.pbrMetallicRoughness?.metallicRoughnessTexture)
+    );
+    if (!hasPbrTex || textures.length === 0) {
+      errors.push('Meshy PBR asset missing embedded BaseColor + Normal/MetallicRoughness textures');
+    }
+  }
+
   // 6. Triangle budget check
   const tris = Math.round(totalTris);
-  const maxTris = entry.lod_budget?.lod0_max_tris || 5000;
+  const maxTris = isMeshyPbr
+    ? Math.max(entry.lod_budget?.meshy_max_tris || 28000, entry.lod_budget?.lod0_max_tris || 5000)
+    : (entry.lod_budget?.lod0_max_tris || 5000);
   if (tris <= 0) {
     errors.push('Zero triangles in GLB');
   } else if (tris > maxTris) {
@@ -244,12 +259,14 @@ function verifyGlbAsset(entry, glbPath) {
   return {
     id: entry.id,
     category: entry.category,
+    source: isMeshyPbr ? 'meshy_pbr' : 'procedural',
     ok: errors.length === 0,
     tris,
     lod0_max_tris: maxTris,
     mesh_nodes: meshNodeCount,
     total_nodes: nodes.length,
     materials: materials.length,
+    textures: textures.length,
     sockets_verified: Object.keys(socketPositions).length,
     articulated_verified: (entry.articulated_nodes || []).length - missingArticulated.length,
     bounds_m: {

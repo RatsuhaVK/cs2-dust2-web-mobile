@@ -7,6 +7,8 @@
     "start": "node server.js",
     "lan": "LAN=1 node server.js",
     "arsenal:build": "node tools/arsenal/generate-arsenal.mjs",
+    "arsenal:meshy": "node tools/arsenal/run-meshy-batch.mjs",
+    "arsenal:postprocess": "node tools/arsenal/postprocess-glb.mjs && python3 tools/arsenal/compress-glb-textures.py assets/arsenal/glb/*.glb",
     "arsenal:verify": "node tools/arsenal/verify-arsenal.mjs",
     "arsenal:all": "npm run arsenal:build && npm run arsenal:verify"
   },

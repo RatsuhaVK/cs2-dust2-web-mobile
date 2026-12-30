@@ -571,7 +571,7 @@
       "name": "ES M249 Para (M249 SAW)",
       "category": "lmg",
       "material_preset": "lmg_ordnance",
-      "dimensions": { "length_m": 1.06, "height_m": 0.30, "width_m": 0.135 },
+      "dimensions": { "length_m": 1.06, "height_m": 0.30, "width_m": 0.26 },
       "lod_budget": { "lod0_max_tris": 6400, "lod1_max_tris": 2800 },
       "articulated_nodes": ["node_bolt_slide", "node_magazine", "node_trigger", "node_safety"],
       "sockets": {

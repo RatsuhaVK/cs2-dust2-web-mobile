@@ -1,0 +1,7 @@
+{
+  "ump45": { "flip_y_180": true },
+  "p90": { "flip_y_180": true },
+  "galil": { "flip_y_180": true },
+  "m249": { "flip_y_180": true },
+  "knife": { "roll_z_90": true }
+}
