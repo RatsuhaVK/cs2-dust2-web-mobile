@@ -1544,14 +1544,17 @@ export function createSoldierMesh(team = 'CT', skinId = null) {
 
   const weaponMount = new THREE.Group();
   weaponMount.position.set(0.14, 1.32, -0.18);
+  weaponMount.userData.hideInReflection = true;
   root.add(weaponMount);
 
   const leftWeaponMount = new THREE.Group();
   leftWeaponMount.position.set(-0.14, 1.32, -0.18);
   leftWeaponMount.visible = false;
+  leftWeaponMount.userData.hideInReflection = true;
   root.add(leftWeaponMount);
 
   const c4Holder = new THREE.Group();
+  c4Holder.userData.hideInReflection = true;
   const c4Pack = buildWeaponMesh('c4', 'T', false);
   c4Pack.rotation.x = Math.PI / 2;
   c4Pack.scale.setScalar(0.95);

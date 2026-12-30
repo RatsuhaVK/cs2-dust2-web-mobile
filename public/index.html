@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#141914" />
   <link rel="icon" href="data:," />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/styles.css?v=18" />
+  <link rel="stylesheet" href="/styles.css?v=22" />
   <script type="importmap">
   {
     "imports": {
@@ -45,10 +45,11 @@
 
     <!-- Tactical In-Game HUD -->
     <section id="hud-info-layer" aria-label="Тактический интерфейс матча" hidden>
-      <!-- Top-Left Rotating Radar & Dust 2 Callout -->
+      <!-- Top-Left Rotating Radar, Callout & Live Frametime Badge -->
       <div id="radar-box">
         <canvas id="radar-canvas" width="150" height="150"></canvas>
         <div id="callout-badge">База КТ</div>
+        <div id="perf-badge" aria-live="off">VSync · FPS</div>
       </div>
 
       <!-- Top-Center CS2 Round Score & Timer -->
@@ -287,12 +288,12 @@
             </div>
 
             <div class="field-row">
-              <label for="lobby-fps-cap">Лимит FPS (Без перегрева)</label>
+              <label for="lobby-fps-cap">Синхронизация / Лимит FPS</label>
               <select id="lobby-fps-cap">
-                <option value="60" selected>60 FPS (Без троттлинга)</option>
+                <option value="0" selected>Native VSync (ПК — плавно)</option>
+                <option value="60">60 FPS (Эконом / Мобильный)</option>
                 <option value="90">90 FPS (Плавный)</option>
                 <option value="120">120 FPS (Киберспорт)</option>
-                <option value="0">Без лимита (Макс. Hz)</option>
               </select>
             </div>
           </div>
@@ -435,6 +436,24 @@
       <button type="button" class="btn btn-secondary" id="btn-rem-t-bot">− Бот T</button>
     </div>
 
+    <div class="bot-toolbar" id="live-gfx-controls">
+      <label for="ingame-gfx-quality" style="font-size: 0.8rem; font-weight: 700;">Графика:</label>
+      <select id="ingame-gfx-quality" style="inline-size: auto;">
+        <option value="auto">Авто (Адаптивно)</option>
+        <option value="ultra">Ультра (ПК GPU)</option>
+        <option value="high">Высокое</option>
+        <option value="medium">Среднее (Сбаланс.)</option>
+        <option value="low">Производительность</option>
+      </select>
+      <label for="ingame-fps-cap" style="font-size: 0.8rem; font-weight: 700;">FPS:</label>
+      <select id="ingame-fps-cap" style="inline-size: auto;">
+        <option value="0">Native VSync (ПК)</option>
+        <option value="60">60 FPS</option>
+        <option value="90">90 FPS</option>
+        <option value="120">120 FPS</option>
+      </select>
+    </div>
+
     <div class="score-table-wrap" tabindex="0" role="region" aria-label="Таблица игроков и ботов">
       <table class="score-table">
         <thead>
@@ -464,6 +483,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="/js/game.js?v=21"></script>
+  <script type="module" src="/js/game.js?v=22"></script>
 </body>
 </html>

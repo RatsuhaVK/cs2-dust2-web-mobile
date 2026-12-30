@@ -274,6 +274,20 @@ p, li {
   text-align: center;
 }
 
+#perf-badge {
+  background: rgba(8, 12, 16, 0.78);
+  border: 1px solid rgba(130, 195, 255, 0.34);
+  border-radius: var(--radius-sm);
+  padding: 0.12rem 0.42rem;
+  font-family: var(--font-hud);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #a8dcff;
+  text-align: center;
+  white-space: nowrap;
+}
+
 /* Top-Center CS 1.2 Score & Round Timer */
 #top-match-bar {
   position: absolute;

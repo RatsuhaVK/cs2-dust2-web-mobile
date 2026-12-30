@@ -39,6 +39,7 @@ import {
   buildWeaponMesh,
   createSoldierMesh,
   preloadCharacterModels,
+  whenWeaponGlbsReady,
   updateSoldierPose
 } from './models.js';
 import { CombatFxPool } from './fx-pool.js';
@@ -152,20 +153,23 @@ const CINEMATIC_COLOR_GRADING_SHADER = {
   `
 };
 
-// Cross-Device Adaptive Quality Tiers (all core visuals — PBR, Planar Reflections, Bloom, Volumetrics, Color Grading, Storm/Lightning & Shatterable Glass — stay enabled at every tier!)
+// Cross-Device Adaptive Quality Tiers:
+// Ultra/High/Medium keep full HDR Bloom + Planar Reflections + Shadows with strictly staggered single-heavy-pass-per-frame pacing;
+// Low (Performance) switches to direct ACES render (no HalfFloat composer, no 2nd planar scene pass, no dynamic shadow pass) for rock-solid PC iGPU & mobile smoothness!
 const QUALITY_TIERS = [
-  // Tier 0: Ultra (Dedicated PC GPU / Apple M-series) — crisp 1080p pixel budget cap, 448px reflections, half-res bloom + FXAA
-  { name: 'ultra',  maxPixels: 2073600, maxDpr: 1.50, reflSize: 448, reflSkip: 2, shadowSkip: 2, rainDensity: 1.00, fxaa: 1.0, bloomScale: 0.50, bloomStrength: 0.44 },
-  // Tier 1: High (Standard PC / Modern Mobile) — ~1600x900 budget cap, 384px reflections, half-res bloom + FXAA
-  { name: 'high',   maxPixels: 1450000, maxDpr: 1.35, reflSize: 384, reflSkip: 2, shadowSkip: 2, rainDensity: 0.85, fxaa: 1.0, bloomScale: 0.50, bloomStrength: 0.40 },
-  // Tier 2: Medium (Integrated Laptop GPU / Mid-range Mobile) — ~1366x768 budget cap, 304px reflections every 3rd frame
-  { name: 'medium', maxPixels: 1050000, maxDpr: 1.15, reflSize: 304, reflSkip: 3, shadowSkip: 3, rainDensity: 0.65, fxaa: 1.0, bloomScale: 0.45, bloomStrength: 0.36 },
-  // Tier 3: Low / Performance (Weak iGPU / Older PC / Software WebGL) — ~1180x660 budget cap, 240px reflections every 4th frame
-  { name: 'low',    maxPixels:  780000, maxDpr: 1.00, reflSize: 240, reflSkip: 4, shadowSkip: 5, rainDensity: 0.45, fxaa: 0.0, bloomScale: 0.40, bloomStrength: 0.32 }
+  // Tier 0: Ultra (Dedicated PC GPU / Apple M-series) — crisp 1080p budget, 448px reflections, interleaved shadow/refl cadence + FXAA
+  { name: 'ultra',  maxPixels: 2073600, maxDpr: 1.50, reflSize: 448, reflSkip: 2, shadowSkip: 3, rainDensity: 1.00, fxaa: 1.0, bloomScale: 0.50, bloomStrength: 0.44, useComposer: true,  useReflections: true,  useShadows: true },
+  // Tier 1: High (Standard PC / Modern Mobile) — ~1600x900 budget, 352px reflections, interleaved cadence + FXAA
+  { name: 'high',   maxPixels: 1450000, maxDpr: 1.35, reflSize: 352, reflSkip: 3, shadowSkip: 3, rainDensity: 0.85, fxaa: 1.0, bloomScale: 0.50, bloomStrength: 0.40, useComposer: true,  useReflections: true,  useShadows: true },
+  // Tier 2: Medium (Integrated Laptop GPU / Mid-range Mobile) — ~1366x768 budget, 256px reflections every 4th frame
+  { name: 'medium', maxPixels: 1050000, maxDpr: 1.15, reflSize: 256, reflSkip: 4, shadowSkip: 4, rainDensity: 0.65, fxaa: 1.0, bloomScale: 0.45, bloomStrength: 0.36, useComposer: true,  useReflections: true,  useShadows: true },
+  // Tier 3: Low / Performance (Weak iGPU / Older PC / Software WebGL) — direct render (zero HalfFloat/reflector/shadow spikes, crisp PBR wet asphalt via envMap!)
+  { name: 'low',    maxPixels:  921600, maxDpr: 1.00, reflSize: 192, reflSkip: 6, shadowSkip: 0, rainDensity: 0.45, fxaa: 0.0, bloomScale: 0.35, bloomStrength: 0.00, useComposer: false, useReflections: false, useShadows: false }
 ];
 
 const GFX_MODE_STORAGE_KEY = 'cs12_dust2_gfx_mode_v1';
-const FPS_CAP_STORAGE_KEY = 'cs12_dust2_fps_cap_v1';
+const FPS_CAP_STORAGE_KEY = 'cs12_dust2_fps_cap_v2';
+const FIXED_PHYSICS_DT = 1 / 120; // 120 Hz fixed physics step + camera alpha interpolation eliminates PC wall-strobe!
 
 // Modern Web Guidance fallback for <dialog closedby="any">
 if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
@@ -199,20 +203,24 @@ class CS2Dust2Game {
 
     // Renderer & Scene (Cross-Device Pixel-Budgeted HDR PBR + Planar Reflections + Half-Res Bloom + FXAA + Color Grading)
     this.canvas = document.getElementById('game-canvas');
-    this.isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-    // antialias:false saves ~40MB MSAA backbuffer & integrated-GPU resolve stalls because EffectComposer renders offscreen & our final pass runs crisp FXAA!
+    this.isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ||
+      (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches && (navigator.maxTouchPoints || 0) > 0);
+    this.hasTouchUsed = this.isMobile;
+    // antialias:false avoids MSAA backbuffer stalls & integrated-GPU resolves; EffectComposer runs FXAA on Ultra/High/Medium
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.shadowMap.autoUpdate = false; // Driven on smart staggered cadence in renderFrame() (saves 50-75% shadow GPU cost!)
+    this.renderer.shadowMap.autoUpdate = false; // Driven on strictly staggered cadence in renderFrame()
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    // Cross-Device Adaptive Performance Governor & Thermal Anti-Throttling FPS Limiter
+    // Cross-Device Adaptive Performance Governor & Monitor-Aware Frame Pacing
+    // Desktop defaults to Native VSync (0) to eliminate 60Hz/75Hz/144Hz/165Hz software-cap VSync beat judder!
+    // Mobile defaults to 60 FPS for thermal stability.
     this.graphicsMode = 'auto';
-    this.fpsCap = 60; // Default 60 FPS prevents thermal throttling on 120Hz/144Hz laptops & phones
+    this.fpsCap = this.isMobile ? 60 : 0;
     try {
       const savedGfx = localStorage.getItem(GFX_MODE_STORAGE_KEY);
       if (savedGfx && ['auto', 'ultra', 'high', 'medium', 'low'].includes(savedGfx)) {
@@ -226,12 +234,32 @@ class CS2Dust2Game {
         }
       }
     } catch {}
-    this.lastRenderedAt = 0;
+
+    // Display VSync & Frame-Time Telemetry Ring Buffer (measures real p95 / p99 / 1% low FPS!)
+    this.lastRafTimestamp = 0;
+    this.displayVsyncMs = 16.667;
+    this.frameCapAccumMs = 0;
+    this.frameTimeRing = new Float32Array(120);
+    this.frameTimeRingIdx = 0;
+    this.frameTimeRingCount = 0;
+    this.stutterCount = 0;
+    this.cachedPerfStats = { fps: 60, onePercentLowFps: 60, p95Ms: 16.7, p99Ms: 16.7, avgMs: 16.7 };
+    this.lastPerfStatsAt = 0;
+
+    // Fixed-timestep Physics & Per-Frame Coalesced Raw Mouse Input State
+    this.physicsAccum = 0;
+    this.pendingLookX = 0;
+    this.pendingLookY = 0;
+    this.ignoreNextMouseMove = false;
+    this.renderFrameIndex = 0;
+    this.autoDowngradeCount = 0;
+
     this.qualityTierIdx = this.detectInitialQualityTier();
     this.shadowFrameCounter = 0;
     this.shadowSkip = QUALITY_TIERS[this.qualityTierIdx].shadowSkip;
+    this.useComposer = QUALITY_TIERS[this.qualityTierIdx].useComposer;
     this.emaFrameMs = 16.7;
-    this.perfWarmupFrames = 70;
+    this.perfWarmupFrames = 75;
     this.perfLowSec = 0;
     this.perfHighSec = 0;
     this.perfCooldownSec = 0;
@@ -242,6 +270,9 @@ class CS2Dust2Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
 
     this.scene = new THREE.Scene();
+    this.scene.userData._renderFrameId = 0;
+    this.scene.userData._heavyPassUsedFrame = -1;
+    this.scene.userData._reflHideVersion = 1;
     this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 280);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
@@ -250,7 +281,11 @@ class CS2Dust2Game {
     this.world = buildDust2Map(this.scene, this.renderer);
     // Zero-Allocation InstancedMesh Combat FX Pool (pre-allocated BEFORE renderer.compile() so all combat shaders pre-compile!)
     this.fxPool = new CombatFxPool(this.scene, GUN_SMOKE_TEX);
-    preloadCharacterModels();
+
+    // Preload rigged GLB operators & core 3D arsenal, then warm up GPU shaders quietly to eliminate mid-fight compile stutters!
+    Promise.all([preloadCharacterModels(), whenWeaponGlbsReady()])
+      .then(() => this.warmUpAssetShaders())
+      .catch(() => {});
 
     // HDR Post-Processing Composer: RenderPass -> Half-Res UnrealBloomPass -> OutputPass (ACES) -> FXAA + CinematicColorGradingPass
     const rtW = Math.max(2, Math.floor(window.innerWidth * initDpr));
@@ -389,6 +424,8 @@ class CS2Dust2Game {
         if (!this.inMatch) {
           document.getElementById('main-menu-screen').hidden = false;
           document.getElementById('touch-controls-layer').hidden = true;
+        } else {
+          document.getElementById('touch-controls-layer').hidden = !this.hasTouchUsed;
         }
       }
     });
@@ -469,9 +506,10 @@ class CS2Dust2Game {
     if (/swiftshader|llvmpipe|software|basic render|microsoft basic/.test(rendererStr)) return 3;
     if (this.isMobile) return 1;
     if (/rtx|gtx|radeon rx|apple m[1-9]|apple gpu|arc\s?a|quadro/.test(rendererStr)) return 0;
-    if (/intel|uhd|iris|hd graphics|vega|radeon\(tm\) graphics|mesa/.test(rendererStr)) return 1;
+    // Laptop integrated GPUs (Intel UHD/Iris, AMD Vega/Radeon(TM) Graphics, Mesa) start at Medium so GPU queue never stalls!
+    if (/intel|uhd|iris|hd graphics|vega|radeon\(tm\) graphics|mesa/.test(rendererStr)) return 2;
     const cores = navigator.hardwareConcurrency || 4;
-    return cores >= 8 ? 0 : 1;
+    return cores >= 8 ? 1 : 2;
   }
 
   // Caps total rendered pixels cleanly per quality tier so 1440p/4K/HiDPI monitors NEVER blow up GPU fill-rate!
@@ -482,11 +520,36 @@ class CS2Dust2Game {
     return Math.max(0.62, Math.min(rawDpr, maxDprByBudget));
   }
 
+  // Pre-compiles newly loaded GLB operator & weapon shaders quietly so ANGLE/D3D11 never stalls mid-fight!
+  warmUpAssetShaders() {
+    if (this._shadersWarmed) return;
+    this._shadersWarmed = true;
+    const runWarmup = () => {
+      try {
+        this.renderer.compile(this.scene, this.camera);
+        this.scene.userData._reflHideVersion = (this.scene.userData._reflHideVersion || 0) + 1;
+      } catch {}
+    };
+    if (typeof requestIdleCallback === 'function' && !this.inMatch) {
+      requestIdleCallback(runWarmup, { timeout: 1200 });
+    } else {
+      setTimeout(runWarmup, 60);
+    }
+  }
+
   applyQualityTier(tierIdx, resizeTargets = true) {
     const idx = Math.max(0, Math.min(QUALITY_TIERS.length - 1, tierIdx));
     this.qualityTierIdx = idx;
     const tier = QUALITY_TIERS[idx];
     this.shadowSkip = tier.shadowSkip;
+    this.useComposer = tier.useComposer !== false;
+
+    this.renderer.shadowMap.enabled = tier.useShadows !== false;
+    if (tier.useShadows === false) {
+      this.renderer.shadowMap.needsUpdate = false;
+    } else {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
 
     if (resizeTargets) {
       this.onResize();
@@ -499,7 +562,12 @@ class CS2Dust2Game {
     }
     if (this.world?.reflectors) {
       for (const refl of this.world.reflectors) {
-        if (refl.setQuality) {
+        if (refl.setEnabled) {
+          refl.setEnabled(tier.useReflections !== false);
+        } else {
+          refl.visible = tier.useReflections !== false;
+        }
+        if (tier.useReflections !== false && refl.setQuality) {
           refl.setQuality(tier.reflSize, tier.reflSkip);
         }
       }
@@ -510,7 +578,17 @@ class CS2Dust2Game {
     if (this.fxPool) {
       this.fxPool.setQualityScale(tier.rainDensity);
     }
-    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  syncGfxSelectors() {
+    for (const id of ['lobby-gfx-quality', 'ingame-gfx-quality']) {
+      const el = document.getElementById(id);
+      if (el && el.value !== this.graphicsMode) el.value = this.graphicsMode;
+    }
+    for (const id of ['lobby-fps-cap', 'ingame-fps-cap']) {
+      const el = document.getElementById(id);
+      if (el && el.value !== String(this.fpsCap)) el.value = String(this.fpsCap);
+    }
   }
 
   setGraphicsMode(mode) {
@@ -518,19 +596,54 @@ class CS2Dust2Game {
     this.graphicsMode = valid;
     try { localStorage.setItem(GFX_MODE_STORAGE_KEY, valid); } catch {}
     const nextTier = this.detectInitialQualityTier();
+    this.autoDowngradeCount = 0;
     this.perfLowSec = 0;
     this.perfHighSec = 0;
-    this.perfCooldownSec = 2.0;
+    this.perfCooldownSec = 2.5;
     this.applyQualityTier(nextTier, true);
+    this.syncGfxSelectors();
   }
 
   setFpsCap(cap) {
     const parsed = Number(cap);
-    this.fpsCap = [0, 60, 90, 120].includes(parsed) ? parsed : 60;
+    this.fpsCap = [0, 60, 90, 120].includes(parsed) ? parsed : (this.isMobile ? 60 : 0);
     try { localStorage.setItem(FPS_CAP_STORAGE_KEY, String(this.fpsCap)); } catch {}
+    this.frameCapAccumMs = 0;
     this.perfWarmupFrames = 24;
     this.perfLowSec = 0;
     this.perfHighSec = 0;
+    this.syncGfxSelectors();
+  }
+
+  recordFrameTimeSample(rawDtMs, nowMs) {
+    if (!Number.isFinite(rawDtMs) || rawDtMs <= 0.5 || rawDtMs > 250) return;
+    this.frameTimeRing[this.frameTimeRingIdx] = rawDtMs;
+    this.frameTimeRingIdx = (this.frameTimeRingIdx + 1) % this.frameTimeRing.length;
+    if (this.frameTimeRingCount < this.frameTimeRing.length) this.frameTimeRingCount += 1;
+
+    // Count true stutters (> 1.8x target frame budget AND > 28 ms)
+    const expectedMs = this.fpsCap > 0 ? Math.max(this.displayVsyncMs, 1000 / this.fpsCap) : this.displayVsyncMs;
+    if (this.perfWarmupFrames === 0 && rawDtMs > Math.max(28, expectedMs * 1.85)) {
+      this.stutterCount += 1;
+    }
+
+    if (nowMs - this.lastPerfStatsAt >= 250 && this.frameTimeRingCount >= 12) {
+      this.lastPerfStatsAt = nowMs;
+      const n = this.frameTimeRingCount;
+      const sorted = Array.from(this.frameTimeRing.subarray(0, n)).sort((a, b) => a - b);
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += sorted[i];
+      const avgMs = sum / n;
+      const p95Ms = sorted[Math.min(n - 1, Math.floor(n * 0.95))];
+      const p99Ms = sorted[Math.min(n - 1, Math.floor(n * 0.99))];
+      this.cachedPerfStats = {
+        fps: avgMs > 0 ? Math.round(1000 / avgMs) : 0,
+        onePercentLowFps: p99Ms > 0 ? Math.round(1000 / p99Ms) : 0,
+        avgMs: Number(avgMs.toFixed(2)),
+        p95Ms: Number(p95Ms.toFixed(2)),
+        p99Ms: Number(p99Ms.toFixed(2))
+      };
+    }
   }
 
   // Live Performance & Render Budget Telemetry (also used by automated CI / Playwright checks)
@@ -547,9 +660,18 @@ class CS2Dust2Game {
       : { visible: 0, total: 0 };
 
     return {
-      fps: this.emaFrameMs > 0 ? Math.round(1000 / this.emaFrameMs) : 0,
+      fps: this.cachedPerfStats.fps || (this.emaFrameMs > 0 ? Math.round(1000 / this.emaFrameMs) : 0),
+      onePercentLowFps: this.cachedPerfStats.onePercentLowFps,
       emaFrameMs: Number(this.emaFrameMs.toFixed(2)),
+      avgFrameMs: this.cachedPerfStats.avgMs,
+      p95FrameMs: this.cachedPerfStats.p95Ms,
+      p99FrameMs: this.cachedPerfStats.p99Ms,
+      stutterCount: this.stutterCount,
+      displayHz: Math.round(1000 / Math.max(2, this.displayVsyncMs)),
       qualityTier: tier.name,
+      useComposer: this.useComposer,
+      useReflections: tier.useReflections !== false,
+      useShadows: tier.useShadows !== false,
       graphicsMode: this.graphicsMode,
       fpsCap: this.fpsCap,
       pixelRatio: Number(this.renderer.getPixelRatio().toFixed(2)),
@@ -564,9 +686,8 @@ class CS2Dust2Game {
     };
   }
 
-  // Real end-to-end rAF FPS Governor: smoothly adapts to any PC/laptop/mobile GPU without losing core visuals!
+  // Real end-to-end rAF FPS Governor with wide hysteresis & oscillation lock (prevents mid-fight resize stalls!)
   updateAdaptivePerformance(rawDtMs) {
-    if (this.graphicsMode !== 'auto') return;
     if (!Number.isFinite(rawDtMs) || rawDtMs <= 0 || rawDtMs > 250) return; // Ignore tab-switch spikes
 
     if (this.perfWarmupFrames > 0) {
@@ -575,31 +696,37 @@ class CS2Dust2Game {
     }
 
     this.emaFrameMs = this.emaFrameMs * 0.90 + rawDtMs * 0.10;
+    if (this.graphicsMode !== 'auto') return;
+
     const sec = rawDtMs * 0.001;
     if (this.perfCooldownSec > 0) {
       this.perfCooldownSec -= sec;
       return;
     }
 
-    if (this.emaFrameMs > 23.5) {
+    const p95 = this.cachedPerfStats.p95Ms || this.emaFrameMs;
+    // Downgrade on sustained low FPS OR persistent p95 frame-time spikes
+    if (this.emaFrameMs > 22.8 || p95 > 27.5) {
       this.perfLowSec += sec;
       this.perfHighSec = 0;
-      if (this.perfLowSec >= 1.6 && this.qualityTierIdx < QUALITY_TIERS.length - 1) {
+      if (this.perfLowSec >= 2.2 && this.qualityTierIdx < QUALITY_TIERS.length - 1) {
         this.perfLowSec = 0;
-        this.perfCooldownSec = 2.6;
+        this.perfCooldownSec = 4.5;
+        this.autoDowngradeCount += 1;
         this.applyQualityTier(this.qualityTierIdx + 1, true);
       }
-    } else if (this.emaFrameMs < 17.6) {
+    } else if (this.emaFrameMs < 14.5 && p95 < 18.5 && this.autoDowngradeCount < 2) {
+      // Only step quality back UP if we haven't already bounced down twice (prevents infinite resize thrashing!)
       this.perfHighSec += sec;
       this.perfLowSec = 0;
-      if (this.perfHighSec >= 4.5 && this.qualityTierIdx > 0) {
+      if (this.perfHighSec >= 8.0 && this.qualityTierIdx > 0) {
         this.perfHighSec = 0;
-        this.perfCooldownSec = 4.0;
+        this.perfCooldownSec = 6.0;
         this.applyQualityTier(this.qualityTierIdx - 1, true);
       }
     } else {
-      this.perfLowSec = Math.max(0, this.perfLowSec - sec * 0.5);
-      this.perfHighSec = Math.max(0, this.perfHighSec - sec * 0.5);
+      this.perfLowSec = Math.max(0, this.perfLowSec - sec * 0.45);
+      this.perfHighSec = Math.max(0, this.perfHighSec - sec * 0.45);
     }
   }
 
@@ -613,11 +740,11 @@ class CS2Dust2Game {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
-    if (this.composer) {
+    if (this.composer && this.useComposer) {
       this.composer.setPixelRatio(dpr);
       this.composer.setSize(w, h);
     }
-    if (this.bloomPass) {
+    if (this.bloomPass && this.useComposer) {
       this.bloomPass.setSize(Math.max(2, Math.floor(w * tier.bloomScale)), Math.max(2, Math.floor(h * tier.bloomScale)));
     }
     if (this.colorGradingPass?.uniforms?.uTexelSize) {
@@ -626,17 +753,23 @@ class CS2Dust2Game {
   }
 
   renderFrame(timeSec = 0) {
-    // Staggered dynamic shadow-map refresh (saves 50-80% shadow pass GPU cost while static shadows stay 100% crisp!)
-    this.shadowFrameCounter += 1;
-    if (this.shadowFrameCounter >= this.shadowSkip) {
-      this.shadowFrameCounter = 0;
-      this.renderer.shadowMap.needsUpdate = true;
+    this.renderFrameIndex += 1;
+    this.scene.userData._renderFrameId = this.renderFrameIndex;
+
+    // Strictly staggered dynamic shadow-map refresh: marks _heavyPassUsedFrame so WetRoadReflector NEVER runs on the same frame!
+    if (this.renderer.shadowMap.enabled && this.shadowSkip > 0) {
+      this.shadowFrameCounter += 1;
+      if (this.shadowFrameCounter >= this.shadowSkip) {
+        this.shadowFrameCounter = 0;
+        this.renderer.shadowMap.needsUpdate = true;
+        this.scene.userData._heavyPassUsedFrame = this.renderFrameIndex;
+      }
     }
 
-    if (this.colorGradingPass?.uniforms?.uTime) {
-      this.colorGradingPass.uniforms.uTime.value = timeSec;
-    }
-    if (this.composer) {
+    if (this.useComposer && this.composer) {
+      if (this.colorGradingPass?.uniforms?.uTime) {
+        this.colorGradingPass.uniforms.uTime.value = timeSec;
+      }
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
@@ -944,25 +1077,30 @@ class CS2Dust2Game {
     document.getElementById('btn-ingame-edit-hud').addEventListener('click', () => {
       document.getElementById('scoreboard-dialog').close();
       this.exitPointerLock();
+      document.getElementById('touch-controls-layer').hidden = false;
       this.hudControls.setEditMode(true);
     });
 
-    // Graphics Quality & Adaptive FPS Mode selector (persisted per device)
-    const gfxSelect = document.getElementById('lobby-gfx-quality');
-    if (gfxSelect) {
-      gfxSelect.value = this.graphicsMode;
-      gfxSelect.addEventListener('change', () => {
-        this.setGraphicsMode(gfxSelect.value);
-      });
+    // Graphics Quality & Adaptive FPS Mode selectors (lobby + in-game menu, persisted per device)
+    for (const id of ['lobby-gfx-quality', 'ingame-gfx-quality']) {
+      const gfxSelect = document.getElementById(id);
+      if (gfxSelect) {
+        gfxSelect.value = this.graphicsMode;
+        gfxSelect.addEventListener('change', () => {
+          this.setGraphicsMode(gfxSelect.value);
+        });
+      }
     }
 
-    // Thermal Anti-Throttling FPS Limiter selector (persisted per device)
-    const fpsCapSelect = document.getElementById('lobby-fps-cap');
-    if (fpsCapSelect) {
-      fpsCapSelect.value = String(this.fpsCap);
-      fpsCapSelect.addEventListener('change', () => {
-        this.setFpsCap(fpsCapSelect.value);
-      });
+    // Monitor-Aware VSync / FPS Limiter selectors (lobby + in-game menu, persisted per device)
+    for (const id of ['lobby-fps-cap', 'ingame-fps-cap']) {
+      const fpsCapSelect = document.getElementById(id);
+      if (fpsCapSelect) {
+        fpsCapSelect.value = String(this.fpsCap);
+        fpsCapSelect.addEventListener('change', () => {
+          this.setFpsCap(fpsCapSelect.value);
+        });
+      }
     }
 
     // Start Solo Match with Bots
@@ -1271,10 +1409,38 @@ class CS2Dust2Game {
       this.keys.delete(e.code);
     });
 
+    // Auto-detect touch input on hybrid laptops/tablets so desktop users get a clean clutter-free viewport by default!
+    window.addEventListener('touchstart', () => {
+      if (!this.hasTouchUsed) {
+        this.hasTouchUsed = true;
+        if (this.inMatch) {
+          document.getElementById('touch-controls-layer').hidden = false;
+        }
+      }
+    }, { passive: true });
+
+    document.addEventListener('pointerlockchange', () => {
+      this.pendingLookX = 0;
+      this.pendingLookY = 0;
+      if (document.pointerLockElement === this.canvas) {
+        this.ignoreNextMouseMove = true;
+      } else {
+        this.mouseDown = false;
+      }
+    });
+
+    // Coalesce high-polling-rate (500–4000 Hz) PC mouse deltas per frame & reject Chromium Pointer Lock jump spikes!
     document.addEventListener('mousemove', (e) => {
       if (!this.inMatch || document.pointerLockElement !== this.canvas) return;
-      const sens = 0.0022 * this.hudControls.sensitivity;
-      this.applyLookDelta(e.movementX * sens, e.movementY * sens);
+      if (this.ignoreNextMouseMove) {
+        this.ignoreNextMouseMove = false;
+        return;
+      }
+      const mx = e.movementX || 0;
+      const my = e.movementY || 0;
+      if (Math.abs(mx) > 260 || Math.abs(my) > 260) return; // Reject Chromium pointer-lock hardware spike bug
+      this.pendingLookX += mx;
+      this.pendingLookY += my;
     });
 
     window.addEventListener('mousedown', (e) => {
@@ -1282,6 +1448,7 @@ class CS2Dust2Game {
       if (document.pointerLockElement === this.canvas) {
         if (e.button === 0) {
           this.mouseDown = true;
+          this.flushPendingMouseLook();
           this.tryFireWeapon(performance.now());
         } else if (e.button === 2) {
           this.toggleScope();
@@ -1298,10 +1465,31 @@ class CS2Dust2Game {
     });
   }
 
+  flushPendingMouseLook() {
+    if (this.pendingLookX === 0 && this.pendingLookY === 0) return;
+    const sens = 0.0022 * this.hudControls.sensitivity;
+    const dx = this.pendingLookX * sens;
+    const dy = this.pendingLookY * sens;
+    this.pendingLookX = 0;
+    this.pendingLookY = 0;
+    this.applyLookDelta(dx, dy);
+  }
+
   requestPointerLockIfInMatch() {
     if (!this.inMatch || this.hudControls.editMode || document.querySelector('dialog[open]')) return;
     this.sound.init();
-    this.canvas.requestPointerLock?.();
+    if (!this.canvas.requestPointerLock) return;
+    try {
+      // Request Raw Mouse Input (disables OS mouse acceleration on Windows/Linux/Chrome!) with safe fallback
+      const lockPromise = this.canvas.requestPointerLock({ unadjustedMovement: true });
+      if (lockPromise && typeof lockPromise.catch === 'function') {
+        lockPromise.catch(() => {
+          try { this.canvas.requestPointerLock(); } catch {}
+        });
+      }
+    } catch {
+      try { this.canvas.requestPointerLock(); } catch {}
+    }
   }
 
   exitPointerLock() {
@@ -1317,6 +1505,16 @@ class CS2Dust2Game {
     this.localPlayer.pitch = Math.max(-1.46, Math.min(1.46, this.localPlayer.pitch - dPitch * zoomMul));
   }
 
+  snapLocalPlayerInterpolation() {
+    const lp = this.localPlayer;
+    if (!lp) return;
+    lp.prevX = lp.x;
+    lp.prevY = lp.y;
+    lp.prevZ = lp.z;
+    lp.prevEyeHeight = lp.eyeHeight;
+    this.physicsAccum = 0;
+  }
+
   // =========================================================================
   // MATCH LIFECYCLE, SPAWNING, ROUNDS & ECONOMY
   // =========================================================================
@@ -1324,8 +1522,10 @@ class CS2Dust2Game {
     this.inMatch = true;
     document.getElementById('main-menu-screen').hidden = true;
     document.getElementById('hud-info-layer').hidden = false;
-    document.getElementById('touch-controls-layer').hidden = false;
+    // Hide on-screen touch buttons on PC desktop unless touch input was detected (reduces clutter & DOM paint cost!)
+    document.getElementById('touch-controls-layer').hidden = !this.hasTouchUsed;
     document.getElementById('ingame-bot-diff').value = String(this.settings.botDifficulty);
+    this.syncGfxSelectors();
     this.hudControls.applyAllStyles();
 
     if (this.isHost) {
@@ -1344,6 +1544,7 @@ class CS2Dust2Game {
       this.spawnEntityAtTeamBase(this.localPlayer, 1);
       this.equipViewmodel(this.localPlayer.activeWeapon);
     }
+    this.snapLocalPlayerInterpolation();
   }
 
   exitToMainMenu() {
@@ -1423,6 +1624,10 @@ class CS2Dust2Game {
     ch.x = sp.x + jitterX;
     ch.y = sp.y;
     ch.z = sp.z;
+    ch.prevX = ch.x;
+    ch.prevY = ch.y;
+    ch.prevZ = ch.z;
+    ch.prevEyeHeight = ch.eyeHeight ?? 1.62;
     ch.vx = 0;
     ch.vy = 0;
     ch.vz = 0;
@@ -1432,6 +1637,9 @@ class CS2Dust2Game {
     ch.hp = 100;
     ch.isCrouching = false;
     ch.isScoped = false;
+    if (ch === this.localPlayer) {
+      this.physicsAccum = 0;
+    }
   }
 
   resetCharacterLoadoutIfDead(ch, fullReset = false) {
@@ -1689,10 +1897,15 @@ class CS2Dust2Game {
     this.sound.playReload(wep.reloadTime);
   }
 
-  syncLocalCameraAndViewmodel(nowMs) {
+  syncLocalCameraAndViewmodel(nowMs, renderAlpha = 1.0) {
     const lp = this.localPlayer;
     if (!lp || !lp.alive) return;
-    this.camera.position.set(lp.x, lp.y + lp.eyeHeight, lp.z);
+    const a = Math.max(0, Math.min(1, renderAlpha));
+    const px = lp.prevX !== undefined ? lp.prevX + (lp.x - lp.prevX) * a : lp.x;
+    const py = lp.prevY !== undefined ? lp.prevY + (lp.y - lp.prevY) * a : lp.y;
+    const pz = lp.prevZ !== undefined ? lp.prevZ + (lp.z - lp.prevZ) * a : lp.z;
+    const eye = lp.prevEyeHeight !== undefined ? lp.prevEyeHeight + (lp.eyeHeight - lp.prevEyeHeight) * a : lp.eyeHeight;
+    this.camera.position.set(px, py + eye, pz);
     this.camera.rotation.set(lp.pitch, lp.yaw, 0, 'YXZ');
 
     if (this.viewWeaponMesh) {
@@ -3504,16 +3717,18 @@ class CS2Dust2Game {
         tEl: document.getElementById('score-t'),
         timerEl: document.getElementById('round-timer-box'),
         calloutEl: document.getElementById('callout-badge'),
+        perfBadgeEl: document.getElementById('perf-badge'),
         crosshairEl: document.getElementById('crosshair'),
         flashEl: document.getElementById('flashbang-overlay'),
         prev: {},
-        lastRadarAt: 0
+        lastRadarAt: 0,
+        lastPerfBadgeAt: 0
       };
     }
     const hc = this._hudCache;
     const prev = hc.prev;
     const setText = (key, el, val) => {
-      if (prev[key] !== val) {
+      if (el && prev[key] !== val) {
         prev[key] = val;
         el.textContent = val;
       }
@@ -3567,6 +3782,15 @@ class CS2Dust2Game {
 
     setText('callout', hc.calloutEl, getDust2Callout(lp.x, lp.y, lp.z));
 
+    // Live 4 Hz Frametime & 1% Low Telemetry Badge (lets PC players verify zero-judder pacing!)
+    if (hc.perfBadgeEl && nowMs - hc.lastPerfBadgeAt >= 250) {
+      hc.lastPerfBadgeAt = nowMs;
+      const st = this.cachedPerfStats;
+      const tier = QUALITY_TIERS[this.qualityTierIdx]?.name?.toUpperCase() || 'HIGH';
+      const capLabel = this.fpsCap === 0 ? 'VSync' : `${this.fpsCap}`;
+      setText('perf', hc.perfBadgeEl, `${st.fps} FPS · 1% ${st.onePercentLowFps} · ${st.p99Ms}ms · ${tier}/${capLabel}`);
+    }
+
     // Dynamic crosshair expansion with speed & recoil (dirty-checked!)
     const speed = Math.hypot(lp.vx || 0, lp.vz || 0);
     const gap = Math.round(5 + speed * 1.4 + this.recoilKickPitch * 65 + (lp.onGround ? 0 : 9));
@@ -3594,22 +3818,37 @@ class CS2Dust2Game {
   }
 
   // =========================================================================
-  // MAIN 60 FPS GAME LOOP
+  // MAIN VSYNC / PHASE-ACCURATE GAME LOOP (120 Hz FIXED PHYSICS + INTERPOLATION)
   // =========================================================================
   loop(nowMs) {
-    // Thermal Anti-Throttling FPS Limiter: prevents 120Hz/144Hz displays from overheating laptop/mobile GPUs
-    if (this.fpsCap > 0 && this.lastRenderedAt > 0) {
-      const minIntervalMs = (1000 / this.fpsCap) - 1.25;
-      if (nowMs - this.lastRenderedAt < minIntervalMs) {
-        requestAnimationFrame((nt) => this.loop(nt));
-        return;
+    // Track actual monitor VSync period from raw rAF timestamps
+    const rafDeltaMs = this.lastRafTimestamp > 0 ? (nowMs - this.lastRafTimestamp) : 16.667;
+    this.lastRafTimestamp = nowMs;
+    if (rafDeltaMs >= 2.5 && rafDeltaMs <= 42) {
+      this.displayVsyncMs = this.displayVsyncMs * 0.94 + rafDeltaMs * 0.06;
+    }
+
+    // Monitor-Aware Phase-Accurate FPS Limiter:
+    // - When fpsCap === 0 (PC default: Native VSync) OR when monitor Hz matches/is near fpsCap, NEVER skip VSync!
+    // - Only pace frames when display refresh rate is genuinely higher than fpsCap (e.g. 144Hz screen capped at 60 FPS).
+    if (this.fpsCap > 0) {
+      const targetIntervalMs = 1000 / this.fpsCap;
+      if (targetIntervalMs > this.displayVsyncMs * 1.18) {
+        this.frameCapAccumMs += Math.min(rafDeltaMs, targetIntervalMs * 2);
+        if (this.frameCapAccumMs < targetIntervalMs - this.displayVsyncMs * 0.35) {
+          requestAnimationFrame((nt) => this.loop(nt));
+          return;
+        }
+        this.frameCapAccumMs = Math.max(0, Math.min(targetIntervalMs, this.frameCapAccumMs - targetIntervalMs));
+      } else {
+        this.frameCapAccumMs = 0;
       }
     }
-    this.lastRenderedAt = nowMs;
 
     const rawDtMs = nowMs - this.lastFrameTime;
     const dt = Math.min(0.05, Math.max(0.001, rawDtMs / 1000));
     this.lastFrameTime = nowMs;
+    this.recordFrameTimeSample(rawDtMs, nowMs);
     this.updateAdaptivePerformance(rawDtMs);
 
     if (!this.inMatch) {
@@ -3661,7 +3900,8 @@ class CS2Dust2Game {
       (opening, doorPos) => this.sound.playDoorSound(opening, this.localPlayer, doorPos)
     );
 
-    // 3. Local Player Physics & Automatic Weapon Firing
+    // 3. Apply Coalesced Raw Mouse Input ONCE per frame + 120 Hz Fixed-Timestep Physics & Camera Interpolation
+    this.flushPendingMouseLook();
     const lp = this.localPlayer;
     if (lp.alive && !this.hudControls.editMode) {
       const kbFwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
@@ -3675,7 +3915,21 @@ class CS2Dust2Game {
         crouch: this.keys.has('ControlLeft') || this.keys.has('KeyC') || this.hudControls.isCrouching
       };
 
-      stepCharacterPhysics(lp, moveInput, this.world, dt);
+      if (lp.prevX === undefined) {
+        this.snapLocalPlayerInterpolation();
+      }
+      this.physicsAccum = Math.min(this.physicsAccum + dt, FIXED_PHYSICS_DT * 4);
+      let steps = 0;
+      while (this.physicsAccum >= FIXED_PHYSICS_DT && steps < 4) {
+        lp.prevX = lp.x;
+        lp.prevY = lp.y;
+        lp.prevZ = lp.z;
+        lp.prevEyeHeight = lp.eyeHeight;
+        stepCharacterPhysics(lp, moveInput, this.world, FIXED_PHYSICS_DT);
+        this.physicsAccum -= FIXED_PHYSICS_DT;
+        steps += 1;
+      }
+      const renderAlpha = Math.max(0, Math.min(1, this.physicsAccum / FIXED_PHYSICS_DT));
 
       // Footsteps (silent during Shift tactical semi-crouch walk or full crouch)
       const horizSpeed = Math.hypot(lp.vx, lp.vz);
@@ -3687,16 +3941,16 @@ class CS2Dust2Game {
         }
       }
 
-      // Recoil decay & sync camera/viewmodel BEFORE firing so barrel muzzle world coords are 100% current
+      // Recoil decay & interpolated camera/viewmodel sync BEFORE firing so barrel muzzle world coords are 100% current
       this.recoilKickPitch += (0 - this.recoilKickPitch) * Math.min(1, dt * 14);
       this.recoilKickZ += (0 - this.recoilKickZ) * Math.min(1, dt * 16);
-      this.syncLocalCameraAndViewmodel(nowMs);
+      this.syncLocalCameraAndViewmodel(nowMs, renderAlpha);
 
       // Automatic rifle/SMG firing while holding touch Fire or Mouse Left
       const activeWep = WEAPONS[lp.activeWeapon];
       if ((this.hudControls.isFiring || this.mouseDown) && activeWep?.automatic) {
         this.tryFireWeapon(nowMs);
-        this.syncLocalCameraAndViewmodel(nowMs);
+        this.syncLocalCameraAndViewmodel(nowMs, renderAlpha);
       }
     } else if (!lp.alive) {
       // Spectator / Death camera looking from slightly above
@@ -3829,6 +4083,7 @@ class CS2Dust2Game {
         mesh = createSoldierMesh(ch.team, expectedSkin);
         this.scene.add(mesh);
         this.characterMeshes.set(ch.id, mesh);
+        this.scene.userData._reflHideVersion = (this.scene.userData._reflHideVersion || 0) + 1;
       }
       updateSoldierPose(mesh, ch, timeSec, dt, camPos);
     };

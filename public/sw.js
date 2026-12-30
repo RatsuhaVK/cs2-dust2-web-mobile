@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cs12-dust2-rigged-v21';
+const CACHE_NAME = 'cs12-dust2-rigged-v22-pc';
 const ASSETS = [
   '/',
   '/index.html',

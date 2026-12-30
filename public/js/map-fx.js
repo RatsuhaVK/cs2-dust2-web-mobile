@@ -586,9 +586,19 @@ export class WetRoadReflector extends THREE.Mesh {
     this.renderTarget = renderTarget;
     let cachedHidden = [];
     let hiddenCacheAge = 999;
+    let lastHideVersion = -1;
     let frameCounter = frameOffset;
     let targetSkip = initFrameSkip;
     let renderedOnce = false;
+    let reflectionEnabled = true;
+
+    this.setEnabled = function (enabled) {
+      reflectionEnabled = Boolean(enabled);
+      scope.visible = reflectionEnabled;
+      if (!reflectionEnabled) {
+        renderedOnce = false;
+      }
+    };
 
     this.setQuality = function (size, frameSkip) {
       const clampedSize = Math.max(192, Math.min(512, Math.round(size)));
@@ -600,6 +610,7 @@ export class WetRoadReflector extends THREE.Mesh {
     };
 
     this.onBeforeRender = function (renderer, scene, camera) {
+      if (!reflectionEnabled || !scope.visible) return;
       if (_isRenderingPlanarReflection) return;
       if (camera.position.y < minCameraY) return;
       if (activeBounds) {
@@ -620,11 +631,21 @@ export class WetRoadReflector extends THREE.Mesh {
       // Skip if camera is beneath the road plane (e.g. inside sunken CT Spawn looking up)
       if (view.dot(normal) >= -0.02) return;
 
+      const curFrameId = scene.userData?._renderFrameId;
       frameCounter += 1;
-      if (renderedOnce && (frameCounter % targetSkip) !== 0) {
-        return;
+      if (renderedOnce) {
+        // Strict frame-pacing budget: never run planar reflection on the same frame as dynamic shadows or another reflector!
+        if (curFrameId !== undefined && scene.userData._heavyPassUsedFrame === curFrameId) {
+          return;
+        }
+        if ((frameCounter % targetSkip) !== 0) {
+          return;
+        }
       }
       renderedOnce = true;
+      if (curFrameId !== undefined) {
+        scene.userData._heavyPassUsedFrame = curFrameId;
+      }
 
       _isRenderingPlanarReflection = true;
 
@@ -638,7 +659,7 @@ export class WetRoadReflector extends THREE.Mesh {
       virtualCamera.position.copy(view);
       virtualCamera.up.set(0, 1, 0).applyMatrix4(rotationMatrix).reflect(normal);
       virtualCamera.lookAt(target);
-      virtualCamera.far = Math.min(camera.far, 210);
+      virtualCamera.far = Math.min(camera.far, 118);
       virtualCamera.near = camera.near;
       virtualCamera.updateMatrixWorld();
       virtualCamera.projectionMatrix.copy(camera.projectionMatrix);
@@ -669,10 +690,12 @@ export class WetRoadReflector extends THREE.Mesh {
       projectionMatrix.elements[10] = clipPlane.z + 1.0 - clipBias;
       projectionMatrix.elements[14] = clipPlane.w;
 
-      // Refresh cached hideInReflection list occasionally instead of traversing the entire scene every frame
+      // Refresh cached hideInReflection list when scene changes or periodically instead of traversing every frame
+      const hideVer = scene.userData?._reflHideVersion || 0;
       hiddenCacheAge += 1;
-      if (hiddenCacheAge >= 90) {
+      if (hiddenCacheAge >= 45 || hideVer !== lastHideVersion) {
         hiddenCacheAge = 0;
+        lastHideVersion = hideVer;
         cachedHidden = [];
         scene.traverse((obj) => {
           if (obj.userData && obj.userData.hideInReflection) {
